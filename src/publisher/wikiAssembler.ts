@@ -11,7 +11,7 @@ import { resolveFlowTableDependencies } from '../enrichment/dependencyResolver.j
 import { serialize } from '../docmodel/MarkdownSerializer.js';
 import { h, toc, mermaid, pt } from '../docmodel/nodes.js';
 import {
-  renderOverview,
+  renderOverview, renderSnapshotInventory,
   renderTableIndex, renderTableColumns, renderTableViews,
   renderTableForms, renderTableRelationships,
   renderTableBusinessRules, renderSingleBusinessRule,
@@ -119,7 +119,7 @@ export function buildWikiPages(
       solutions, flows, pluginAssemblies.filter(a => a.assemblyName.trim() !== ''),
       webResources, classicWorkflows, businessRules,
       securityRoles, envVars, globalChoices,
-      emailTemplates, modelDrivenApps, connectionRefs
+      emailTemplates, modelDrivenApps, connectionRefs, mergedSolution
     )),
   });
 
@@ -305,6 +305,11 @@ export function buildWikiPages(
     for (const site of powerPages) {
       pages.push({ path: `${ppBasePath}/${s(site.name)}`, content: serialize(renderPowerPagesSitePage(site)) });
     }
+  }
+
+  const snapshotNodes = renderSnapshotInventory(mergedSolution);
+  if (snapshotNodes.length > 0) {
+    pages.push({ path: `${base}/Dataverse Snapshot`, content: serialize(snapshotNodes) });
   }
 
   return dedupePagePaths(pages);

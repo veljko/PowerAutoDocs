@@ -4,7 +4,8 @@
   "description": "Automated as-built documentation generator for Power Platform solutions",
   "type": "module",
   "bin": {
-    "powerautodocs": "dist/index.js"
+    "powerautodocs": "dist/index.js",
+    "powerautodocs-index": "dist/dataverse/indexCli.js"
   },
   "files": [
     "dist"
@@ -27,20 +28,20 @@
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^25.3.3",
     "@types/pdfmake": "^0.2.13",
-    "adm-zip": "^0.5.16",
+    "adm-zip": "^0.6.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.102.0",
-    "@mermaid-js/mermaid-cli": "^11.16.0",
-    "docx": "^9.6.1",
-    "fast-xml-parser": "^5.4.2",
-    "js-yaml": "^4.1.1",
-    "openai": "^6.42.0",
+    "@mermaid-js/mermaid-cli": "^11.17.1",
+    "docx": "^9.16.2",
+    "fast-xml-parser": "^5.12.1",
+    "js-yaml": "^4.3.2",
+    "openai": "^6.49.0",
     "pdfmake": "^0.2.23",
-    "puppeteer": "^25.3.0"
+    "puppeteer": "^25.19.0"
   },
   "scripts": {
     "dev": "tsx src/index.ts > dev.log 2>&1",

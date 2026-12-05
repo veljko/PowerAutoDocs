@@ -10,7 +10,7 @@ The six-layer pipeline, the real `src/` tree, and the structural invariants that
 
 ## What the pipeline is
 
-`powerautodocs` is a batch documentation pipeline. It reads a **pac-unpacked** Power Platform solution folder, parses it into typed models, and emits documentation in three formats: ADO Wiki markdown, Word `.docx`, and PDF (deprecated — planned removal, Lewis 2026-07-17, see [decisions.md](decisions.md#pdfmake-and-the-standard-14-fonts)). There is no interactivity, no server, no incremental mode — one process, start to finish, exit code 0 or 1.
+`powerautodocs` is a batch documentation pipeline. It reads either **pac-unpacked** Power Platform solution folders or an offline **Dataverse resolved snapshot**, adapts the selected input into typed models, and emits documentation in three formats: ADO Wiki markdown, Word `.docx`, and PDF (deprecated — planned removal, Lewis 2026-07-17, see [decisions.md](decisions.md#pdfmake-and-the-standard-14-fonts)). There is no interactivity, no server, no incremental mode — one process, start to finish, exit code 0 or 1.
 
 Entry point: `src/index.ts` — `main()` is exported and also auto-invoked, so `npx powerautodocs` works as a bin.
 
@@ -19,9 +19,11 @@ Entry point: `src/index.ts` — `main()` is exported and also auto-invoked, so `
 ## The six layers
 
 ```
-[01 INPUT]     pac-unpacked solution folder (XML, JSON, JS, XAML)
+[01 INPUT]     pac-unpacked solution folders (XML, JSON, JS, XAML)
+                  OR read-only live Dataverse capture → offline resolved snapshot
                   ↓
-[02 PARSERS]   src/parsers/ — one per source type. Emit IR. Nothing else.
+[02 PARSERS]   src/parsers/ — XML parsers or snapshot DTO → IR adapter.
+                  Emit IR. Nothing else.
                   ↓
 [03 IR]        src/ir/ — TypeScript interfaces. The contract.
                   ↓
@@ -49,6 +51,24 @@ Assembly is where it all converges. Three assemblers each take the full set of I
 
 ---
 
+## Dataverse capture and snapshot input
+
+This is an alternative input path, not a replacement for XML parsing or a new output layer:
+
+- `src/dataverse/indexCli.ts` exposes the additional `powerautodocs-index` bin. It captures live definitions using native `fetch` through `transport.ts`; no new npm dependency, server or interactive login is required. The caller acquires a bearer token externally and supplies its environment-variable name.
+- `exporter.ts` deduplicates the selected solutions' component union by component type and GUID. Its index retains the original C# merger's `sourceSolutions`, `generatedUtc`, `components` and component-entry contract. Full entity roots expand eligible columns, relationships, forms, views and charts; individually indexed child metadata resolves its parent table without inventing full-root membership.
+- `metadataRepository.ts` uses targeted `RetrieveEntity` plus a cached **environment-wide `RetrieveAllEntities` fallback** to resolve globally indexed attribute/relationship metadata GUIDs. `RetrieveAttribute` / `RetrieveRelationship` are SDK messages, not public Web API functions; do not describe the implementation as targeted calls alone. The fallback retrieves entities, attributes and relationships across the environment and can produce a large payload even for a small selected solution; it is cached per repository/capture, and only selected/expanded definitions enter the snapshot. Both retrieval paths use `RetrieveAsIfPublished=true`, including unpublished metadata. These are **effective environment definitions**, not the definitions as they existed in each selected solution layer. There is no solution-layer reconstruction, layer precedence history or guarantee of live/XML parity.
+- Shared DTOs live in `src/dataverse/contracts.ts`, separate from the renderers' IR contract. `snapshotWriter.ts` writes a schema-version-1 manifest, embedded component index, entity JSON, record JSON under numeric `components/<componentType>/<objectId>.json` folders and a schema summary. Live reads are sequential, not a server-side transaction: definitions may change during capture, so local staged publication does not guarantee a point-in-time-consistent environment snapshot. Strict capture rejects retrieval failures before writing; explicit `--allow-partial` retains diagnostics and marks the capture incomplete. Unsupported types remain `unmapped`, not silently absent.
+- `src/parsers/snapshotParser.ts` loads only manifest-declared local artifacts, validates schema/identity and path containment, rejects incomplete captures unless `snapshot.allowPartial` is true, and adapts DTOs into the existing IR. The snapshot path resolves relative to `configDir`; explicit nonempty XML `solutions` and `snapshot` cannot be combined. Omitting `snapshot` preserves the existing XML path.
+- Connection-reference capture preserves the original C# map's component type `10142` without rewriting index IDs/types. Public solution-component choice documentation does not establish that value as a stable connection-reference type; live compatibility remains unverified. Types `371`/`372` describe connectors, not connection references, and must not be blindly remapped. The adapter identifies connection references by resolved `componentTypeName: 'connectionreference'`, retains the matching numeric index identity and validates the embedded primary key when present. Neither a stable numeric code nor an environment-specific ObjectTypeCode is established by this evidence; never invent alternate numeric IDs.
+- Detailed snapshot documentation currently covers **tables, columns, relationships, forms, views and connection references**. Twelve record retrieval maps do **not** imply twelve complete behavioral adapters. Other records surface as inventory, including workflow, chart, web resource, sitemap, app, role, plugin and canvas-app records. Canvas source parsing remains out of scope.
+- `SolutionModel.componentInventory` and `.snapshotProvenance` are additive IR fields. Provenance records capture time, source solutions, completeness and unpublished-metadata mode. Inventory distinguishes `resolved`, `unmapped` and `failed`; a resolved record means captured, not fully documented behavior. Multi-solution snapshots render as one deduplicated union, never fabricated per-solution layers.
+- `snapshotInventoryRenderer.ts` emits semantic `DocNode[]` for all three assemblers. Wiki, Word and PDF receive the same provenance/inventory; Markdown pipe/newline escaping belongs in `MarkdownSerializer`, not in the renderer or capture DTOs.
+
+**Status:** these files and bin/config wiring exist in the current implementation. Synthetic/offline validation is distinct from live Dataverse parity, which has **not yet been verified**. Capture artifacts may contain private definitions and payloads; never print, commit or publish real captures from this repository.
+
+---
+
 ## Folder structure
 
 Verified against the tree; regenerate with `find src -type f -name '*.ts' | sort` if in doubt.
@@ -58,6 +78,13 @@ src/
   index.ts                ← orchestrator. CLI flags, per-solution parse loop,
                               AI enrichment, then wiki/word/pdf output. main() exported.
   logger.ts               ← RunSummary buckets + end-of-run summary + exit code
+  dataverse/              ← read-only capture, separate from IR and output
+    contracts.ts          ← index + resolved snapshot DTOs (shared exporter/adapter contract)
+    indexCli.ts           ← powerautodocs-index bin
+    transport.ts          ← native fetch, external bearer, bounded paging/retries
+    metadataRepository.ts ← unpublished-inclusive metadata retrieval
+    exporter.ts           ← component union expansion + record resolution
+    snapshotWriter.ts     ← manifest/index/entity/record JSON + schema summary
   config/
     index.ts              ← barrel
     schema.ts             ← DocGenConfig + sub-interfaces
@@ -73,6 +100,7 @@ src/
     connectionReference.ts  emailTemplate.ts  modelDrivenApp.ts
   parsers/                ← emit IR only
     index.ts              ← barrel
+    snapshotParser.ts     ← manifest-declared snapshot DTOs → existing IR + inventory
     solutionManifestParser.ts  ← Other/Solution.xml → SolutionModel
     solutionParser.ts     ← per-solution orchestrator: parseSolution(). Walks Entities/,
                               delegates to tableParser, applies column filters, wires in
@@ -86,6 +114,7 @@ src/
   renderers/              ← consume IR, emit DocNode[]
     index.ts              ← barrel (does NOT re-export rendererUtils — see Barrels below)
     overviewRenderer.ts
+    snapshotInventoryRenderer.ts ← snapshot provenance + unsupported/failed inventory
     tableRenderer.ts      ← tables AND their sub-pages: columns, views, forms,
                               relationships, business rules, "Used By Flows"
     flowRenderer.ts  classicWorkflowRenderer.ts  businessRuleRenderer.ts

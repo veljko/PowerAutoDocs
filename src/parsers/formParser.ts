@@ -35,18 +35,21 @@ function extractFieldsFromCells(cells: any[]): string[] {
 }
 
 export function parseFormXml(formXmlPath: string, formType: FormModel['type']): FormModel | null {
-  const raw = fs.readFileSync(formXmlPath, 'utf-8');
+  return parseFormContent(fs.readFileSync(formXmlPath, 'utf-8'), formType, path.basename(formXmlPath));
+}
+
+export function parseFormContent(raw: string, formType: FormModel['type'], fallbackName: string, active = true): FormModel | null {
   const parsed = parser.parse(raw);
 
-  const systemform = parsed?.forms?.systemform;
+  const systemform = parsed?.forms?.systemform ?? (parsed?.form ? { form: parsed.form, FormActivationState: active ? 1 : 0 } : undefined);
   if (!systemform) {
-    console.warn(`No systemform found in: ${formXmlPath}`);
+    console.warn(`No systemform found in: ${fallbackName}`);
     return null;
   }
 
   const localizedNames = systemform.LocalizedNames?.LocalizedName ?? [];
   const nameEntry = localizedNames.find((n: any) => n['@_languagecode'] === '1033');
-  const name = nameEntry?.['@_description'] ?? path.basename(formXmlPath);
+  const name = nameEntry?.['@_description'] ?? fallbackName;
 
   const isActive = systemform.FormActivationState === 1 || systemform.FormActivationState === '1';
   if (!isActive) {

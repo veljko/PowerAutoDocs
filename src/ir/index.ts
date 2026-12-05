@@ -1,4 +1,4 @@
-export type { SolutionModel, PublisherModel } from './solution.js';
+export type { SolutionModel, PublisherModel, ComponentInventoryModel, SnapshotProvenanceModel } from './solution.js';
 export type { TableModel, ColumnModel, ColumnType } from './table.js';
 export type { FormModel, FormTabModel, FormSectionModel } from './form.js';
 export type { ViewModel, ViewFilterCondition } from './view.js';

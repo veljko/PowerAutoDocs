@@ -32,7 +32,7 @@ import { h, toc, mermaid, pt } from '../docmodel/nodes.js';
 import type { DocNode } from '../docmodel/nodes.js';
 import type { Paragraph, Table, TableOfContents } from 'docx';
 import {
-  renderOverview,
+  renderOverview, renderSnapshotInventory,
   renderTableIndex, renderTableColumns, renderTableViews,
   renderTableForms, renderTableRelationships, renderTableUsedByFlows,
   renderTableBusinessRules, renderSingleBusinessRule,
@@ -149,7 +149,7 @@ export async function buildWordDocument(
     solutions, flows, pluginAssemblies.filter(a => a.assemblyName.trim() !== ''),
     webResources, classicWorkflows, businessRules,
     securityRoles, envVars, globalChoices,
-    emailTemplates, modelDrivenApps, connectionRefs
+    emailTemplates, modelDrivenApps, connectionRefs, mergedSolution
   ), 0, renderMermaid, theme, pageBreakState);
 
   // ---- Data Model ---- (section at depth 0, tables at depth 1, subpages at depth 2)
@@ -300,6 +300,8 @@ export async function buildWordDocument(
       await push(blocks, renderPowerPagesSitePage(site), 1, renderMermaid, theme, pageBreakState);
     }
   }
+
+  await push(blocks, renderSnapshotInventory(mergedSolution), 0, renderMermaid, theme, pageBreakState);
 
   await closeMermaidBrowser();
 

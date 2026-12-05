@@ -786,7 +786,7 @@ export function buildToc(): TableOfContents {
 }
 
 export function buildDocument(
-  blocks: (Paragraph | Table)[],
+  blocks: (Paragraph | Table | TableOfContents)[],
   theme: WordTheme = DEFAULT_WORD_THEME,
 ): Document {
   return new Document({
@@ -966,7 +966,7 @@ function normaliseTemplatePackage(data: Buffer): Buffer {
  * that step is the one thing here people reliably get wrong.
  */
 export async function buildTemplateDocument(
-  blocks: (Paragraph | Table)[],
+  blocks: (Paragraph | Table | TableOfContents)[],
   templateData: Buffer,
   onNotice?: (message: string) => void,
 ): Promise<Buffer> {

@@ -9,6 +9,14 @@ dist/
 output/
 unpacked/
 
+# Live Dataverse captures contain client definitions, never source fixtures
+solution-components.json
+solution-components.json.staging-*
+solution-components.json.backup-*
+resolved-definitions/
+resolved-definitions.staging-*/
+resolved-definitions.backup-*/
+
 # Logs
 dev.log
 *.log

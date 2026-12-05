@@ -39,7 +39,7 @@ If you change a default, change `CONFIG_DEFAULTS`. Fixing the JSDoc alongside it
 - A solution entry with no `publisherPrefix` warns but does not fail (loader.ts:186-193). Custom-component detection is then broken across ERD, security roles, global choices and model-driven apps.
 - `aiEnrichment` is fail-fast validated at load time (`validateAiEnrichmentConfig`, loader.ts:114) — see [AI enrichment](#aienrichment) below.
 
-**Path resolution gotcha:** `solutions[].path` resolves against `process.cwd()`, not against the config directory — `index.ts:145` passes it straight to `fs.existsSync`. Only the AI cache honours `configDir` (aiSummariser.ts:346). The schema comment "relative to config file" (schema.ts:7) is wrong. With `DOC_GEN_CONFIG_DIR` pointing somewhere other than cwd, solution paths still resolve from cwd.
+**Path resolution gotcha:** XML `solutions[].path` resolves against `process.cwd()`, not against the config directory. With `DOC_GEN_CONFIG_DIR` pointing somewhere other than cwd, XML solution paths still resolve from cwd. In contrast, **`snapshot.path`, `output.wordTemplate` and cache paths resolve against `configDir`**. Snapshot selection clears the merged default XML solutions; it cannot be combined with explicitly configured nonempty `solutions`.
 
 ---
 
@@ -47,7 +47,7 @@ If you change a default, change `CONFIG_DEFAULTS`. Fixing the JSDoc alongside it
 
 Every field in `DocGenConfig` (`src/config/schema.ts:80`). Defaults from `CONFIG_DEFAULTS` (`src/config/loader.ts:21`).
 
-### `solutions[]` — required in practice
+### `solutions[]` — XML input (unless `snapshot` is selected)
 
 Array of `SolutionEntry` (schema.ts:6). Each is parsed independently and merged before render.
 
@@ -56,6 +56,30 @@ Array of `SolutionEntry` (schema.ts:6). Each is parsed independently and merged 
 | `path` | string | `./unpacked` (single default entry) | Unpacked solution folder. Resolved from **cwd**, not the config dir. Must contain `Other/Solution.xml` or the solution is skipped (index.ts:60-63) and the run exits 1. |
 | `publisherPrefix` | string | `''` | Drives custom-component detection everywhere. Empty = warning at load, degraded output. |
 | `displayName` | string? | the `path` string verbatim | Run log label only (`index.ts:140` → `logHeader`). Not used in any wiki heading — schema.ts:11's "used in wiki headings. Defaults to folder name" is stale on both counts. |
+
+### `snapshot` — alternative offline input
+
+Optional `{ path: string, allowPartial?: boolean }` in `src/config/schema.ts`, validated in `src/config/loader.ts` and consumed by `src/index.ts` via `loadSnapshot()` / `parseSnapshot()` (`src/parsers/snapshotParser.ts`).
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `path` | *(required when the block is present)* | Nonempty snapshot directory containing `manifest.json`, or the manifest file itself. Resolved relative to **configDir**, not cwd. Reads the manifest-declared local index/entity/record artifacts, not arbitrary files in the directory. |
+| `allowPartial` | `false` | Explicitly accepts a manifest marked `complete: false`, with warnings and inventory for missing/retrieval-failed records. Does not waive malformed DTO, identity, schema-version or path-containment validation. |
+
+```yaml
+snapshot:
+  path: ./resolved-definitions
+  allowPartial: false
+output:
+  wiki: false
+  word: true
+```
+
+Omit `solutions` in snapshot mode (an empty array is accepted); **an explicit nonempty XML `solutions` list plus `snapshot` fails config loading**. Omit `snapshot` to preserve existing XML behavior. Capture and document generation are separate commands: documentation reads local artifacts and needs no Dataverse token.
+
+The schema-version-1 manifest records capture time, source solution identities, `retrieveAsIfPublished`, completeness, diagnostics and declared artifact filenames. DTOs are shared at `src/dataverse/contracts.ts`. Metadata includes unpublished customizations; the result is a deduplicated union of **effective environment definitions**, not reconstructed solution layers. Detailed adapters cover tables/columns/relationships/forms/views/connection references only. Other captured records remain inventory (`resolved`, `unmapped`, `failed`); `resolved` is not a claim of complete behavioral documentation. Provenance and inventory appear in all three output assemblers.
+
+**Live parity with a Dataverse environment/XML export is not yet verified.** A complete capture means retrieval succeeded within the supported capture scope, not that every component type has a detailed adapter.
 
 ### `output`
 
@@ -69,7 +93,7 @@ Array of `SolutionEntry` (schema.ts:6). Each is parsed independently and merged 
 | `pdfFilename` | string? | `solution-documentation.pdf` | |
 | `wordDiagrams` | boolean? | `true` | Embed Mermaid diagrams as PNGs in the Word doc. **Word-scoped only** — there is no PDF equivalent; `PdfSerializer` skips Mermaid by design. Degrades to a console warning (not a failure) when no browser is found — see [Chrome resolution](#puppeteerrccjs-and-chrome-resolution). |
 | `wordTheme` | object? | *(absent — see below)* | Visual theme for the `.docx`. **Word-scoped only** — the PDF is pdfmake and unthemed. See [`output.wordTheme`](#outputwordtheme). |
-| `wordTemplate` | string? | *(absent)* | Company template to render into. `.docx` or `.dotx`. **The only output path resolved against the config dir**, not cwd (`resolveWordTemplatePath`, loader.ts:115). A missing file throws with the resolved absolute path (docAssembler.ts:85). See [`output.wordTemplate`](#outputwordtemplate). |
+| `wordTemplate` | string? | *(absent)* | Company template to render into. `.docx` or `.dotx`. **Resolved against the config dir**, not cwd (`resolveWordTemplatePath`, loader.ts:115). A missing file throws with the resolved absolute path (docAssembler.ts:85). See [`output.wordTemplate`](#outputwordtemplate). |
 | `wordTemplateStyles` | object? | *(absent)* | `{ table?, bullet? }` — named styles to borrow from the template. Ignored without `wordTemplate`. A name that does not exist in the template **fails silently**: the content renders, unstyled. |
 
 #### `output.wordTemplate`
@@ -255,7 +279,7 @@ This is deliberate (comment at loader.ts:106-113): a broken AI block means the u
 
 ## CLI flags
 
-Parsed by hand off `process.argv.slice(2)` at `src/index.ts:73-86`. **`commander` is in `package.json` but imported nowhere** — do not assume flag parsing has been migrated.
+The documentation bin `powerautodocs` parses flags by hand off `process.argv.slice(2)` in `src/index.ts`; the separate capture bin has its own parser in `src/dataverse/indexCli.ts`. Neither uses `commander`.
 
 | Flag | Effect |
 |------|--------|
@@ -288,13 +312,45 @@ index.ts:80: `argv.filter(a => a.startsWith('--') && !KNOWN_FLAGS.has(a))`. Only
 
 ---
 
+## `powerautodocs-index` — read-only live capture CLI
+
+Additional TypeScript bin: `dist/dataverse/indexCli.js`. Uses native Node `fetch`, no new dependency and **no interactive login**. Acquire a bearer token externally for the target Dataverse environment and expose it through the named environment variable; never pass a token value on the command line or store it in config.
+
+| Flag | Default | Effect |
+|------|---------|--------|
+| `--url URL` | *(required)* | HTTPS environment origin, e.g. `https://org.crm.dynamics.com`; not an API path. |
+| `--solutions name name` | *(required)* | One or more solution unique names; captures their deduplicated component union. |
+| `--out FILE` | `solution-components.json` | Component index compatible with the original C# merger's index shape. |
+| `--resolved-out DIR` | `resolved-definitions` | Full snapshot directory: `manifest.json`, embedded `solution-components.json`, `entities/*.json`, numeric `components/<componentType>/<objectId>.json` folders, `schema-summary.md`. |
+| `--index-only` | `false` | Writes only the index; does not produce a consumable full snapshot. Metadata needed for index expansion still requires live reads. |
+| `--allow-partial` | `false` | Allows retrieval failures to persist as diagnostics/incomplete capture. Without it retrieval failures abort before output is written. |
+| `--token-env NAME` | `DATAVERSE_ACCESS_TOKEN` | Environment-variable **name**, not a token value. |
+| `--help` | — | Shows capture usage without login or capture. |
+
+```powershell
+powerautodocs-index --url https://org.crm.dynamics.com --solutions ContosoCore ContosoSales --resolved-out .\resolved-definitions
+```
+
+Live capture reads definitions sequentially; it is **not a server-side transaction or a point-in-time consistency guarantee**. Environment changes during capture can produce definitions from different instants. Staged local output publication does not change that limitation.
+
+Output paths for this standalone exporter resolve from cwd. The documentation config's `snapshot.path` then resolves from configDir, so point it at the actual capture directory when those bases differ. The default standalone index is also embedded in the snapshot. Requests are GET-only, with bounded paging/retries and same-origin/API-path checks on continuations and redirects; external bearer acquisition and permissions remain the caller's responsibility.
+
+The twelve record retrieval maps in `src/dataverse/exporter.ts` cover roles, views, workflows, charts, forms, web resources, sitemaps, model-driven apps, plugin assemblies, plugin steps, canvas-app metadata and connection references. This is **capture scope, not twelve complete documentation adapters**. Table/column/relationship metadata is resolved separately with unpublished-inclusive `RetrieveAsIfPublished=true`. Targeted `RetrieveEntity` is complemented by a cached, environment-wide `RetrieveAllEntities` read for attribute/relationship metadata-ID resolution: the public Web API does not expose SDK `RetrieveAttribute` / `RetrieveRelationship` functions. This fallback can carry a large environment-wide metadata payload even when only a small solution is selected; the output remains restricted to the indexed/expanded union. Remaining records retain inventory status/provenance rather than invented behavior or solution-layer attribution. Live Dataverse parity remains unverified.
+
+**Connection-reference mapping limitation:** the exporter retains original C# component type `10142` and preserves index IDs/types unchanged. Public solution-component choice documentation does not establish `10142` as a stable connection-reference type; live compatibility is unverified. Types `371`/`372` mean connectors, not connection references, and are not blindly remapped. The adapter identifies connection references by resolved `componentTypeName: 'connectionreference'`, preserves matching numeric index identity and validates the embedded primary key when present. This evidence establishes neither a stable numeric code nor an environment-specific ObjectTypeCode; do not guess alternate numeric IDs.
+
+Capture artifacts may contain private definitions, embedded payloads and environment details. Keep real captures ignored in this repository; never print their contents or publish them in issues/PRs. The exporter does not publish documentation; a later documentation run uses the usual configured output selection.
+
+---
+
 ## Environment variables
 
-Exactly four are read anywhere in `src/` (verified by grepping `process.env`).
+The operational environment variables and indirect provider-variable names are:
 
 | Variable | Read at | Purpose |
 |----------|---------|---------|
-| `DOC_GEN_CONFIG_DIR` | `index.ts:91`, `index.ts:306` | Directory containing `doc-gen.config.yml`. Also the base for AI cache resolution. **Not** the base for `solutions[].path`. |
+| `DOC_GEN_CONFIG_DIR` | `src/index.ts` | Directory containing `doc-gen.config.yml`. Base for snapshot, Word template and cache resolution. **Not** the base for XML `solutions[].path`. |
+| `DATAVERSE_ACCESS_TOKEN` (or `--token-env NAME`) | `dataverse/transport.ts` | Externally acquired bearer token for the read-only capture bin only. Documentation from an offline snapshot does not read it. |
 | `POWERAUTODOCS_CHROME_PATH` | `mermaidRenderer.ts:58` | Explicit browser executable for Mermaid→PNG. See below. |
 | *(named by `aiEnrichment.anthropic.apiKeyEnv`)* | `AnthropicProvider.ts:17` | Anthropic API key. |
 | *(named by `aiEnrichment.azureOpenAI.endpointEnv` / `.apiKeyEnv`)* | `AzureOpenAIProvider.ts:22, :52` | Azure OpenAI endpoint + key. |
@@ -407,11 +463,11 @@ All four `dev*` scripts redirect stdout **and** stderr into `dev.log` (gitignore
 |---|---|
 | Name | `powerautodocs` (renamed from `powerautodoc` after a client-data exposure) |
 | Version | See `package.json:3`. Deliberately not repeated here — every copy of it in this repo has been wrong at some point. |
-| `bin` | `powerautodocs` → `dist/index.js` (package.json:6-8) |
+| `bin` | `powerautodocs` → `dist/index.js`; `powerautodocs-index` → `dist/dataverse/indexCli.js` |
 | `files` | `dist` only |
 | `type` | `module` |
 | `engines.node` | `>=22`, and **tested**: `ci.yml` runs the whole gate on a `[22, 24]` matrix. 18 and 20 are both EOL. Publish, Pages and the sample ADO pipeline all use 24. |
-| Shebang | injected post-build by `scripts/addShebang.mjs`, then `chmod +x` |
+| Shebang | injected post-build by `scripts/addShebang.mjs` for both bins, then `chmod +x` |
 | `prepublishOnly` | runs `npm run build` |
 | Tests in the tarball | none — tests live in `tests/` at the root, outside `tsconfig.json`'s `src/` scope, so `tsc` never emits them into `dist/` |
 
@@ -420,6 +476,8 @@ Consumed by clients as `npx powerautodocs@latest` — no local install.
 **Publishing and version bumps are a hard stop.** The agent may branch, commit, push, open PRs and merge without asking, but must ask Lewis before any `npm publish` or `package.json` version bump, and before adding any new npm dependency. Release mechanics live in [process.md](process.md).
 
 ### Dependencies
+
+The Dataverse exporter adds **no dependency**: transport uses native `fetch` and bearer acquisition stays external. Existing dependencies were refreshed within their compatible major ranges, with test-only `adm-zip` and Vitest updates; authoritative versions live in `package.json` / `package-lock.json`, not copied here. The package release version remains unchanged by this feature.
 
 Every one of the eight declared `dependencies` is imported and load-bearing: `@anthropic-ai/sdk`, `openai` (Azure provider), `@mermaid-js/mermaid-cli` + `puppeteer` (diagram render), `docx`, `pdfmake`, `fast-xml-parser`, `js-yaml`.
 

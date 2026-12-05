@@ -31,6 +31,19 @@ solutions:
 
 
 # -----------------------------------------------------------------------------
+# OFFLINE DATAVERSE SNAPSHOT (optional alternative input)
+# Remove the entire solutions block above when enabling snapshot input.
+# First capture using powerautodocs-index with DATAVERSE_ACCESS_TOKEN injected
+# through the environment. The capture is a deduplicated union of effective
+# definitions, not individual solution-layer history or a solution ZIP.
+# Keep snapshots/indexes out of Git; they contain client definitions.
+# -----------------------------------------------------------------------------
+# snapshot:
+#   path: ./resolved-definitions       # Relative to this config file
+#   allowPartial: false                # Reject incomplete captures by default
+
+
+# -----------------------------------------------------------------------------
 # OUTPUT
 # Control what gets generated. You can enable wiki, Word, PDF, or any combination.
 # CLI flags --wiki, --word and --pdf override these settings at runtime.

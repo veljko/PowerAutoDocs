@@ -99,19 +99,29 @@ function extractFilters(fetchxml: any): ViewFilterCondition[] {
 }
 
 export function parseViewXml(viewXmlPath: string): ViewModel | null {
-  const raw = fs.readFileSync(viewXmlPath, 'utf-8');
+  return parseViewContent(fs.readFileSync(viewXmlPath, 'utf-8'), path.basename(viewXmlPath));
+}
+
+export function parseViewContent(raw: string, fallbackName: string): ViewModel | null {
   const parsed = parser.parse(raw);
 
   const query = parsed?.savedqueries?.savedquery;
   if (!query) {
-    console.warn(`No savedquery found in: ${viewXmlPath}`);
+    console.warn(`No savedquery found in: ${fallbackName}`);
     return null;
   }
 
   const localizedNames = query.LocalizedNames?.LocalizedName ?? [];
   const nameEntry = localizedNames.find((n: any) => n['@_languagecode'] === '1033');
-  const name = nameEntry?.['@_description'] ?? path.basename(viewXmlPath);
+  const name = nameEntry?.['@_description'] ?? fallbackName;
+  return parseResolvedViewContent(query.fetchxml, query.layoutxml, name, parseInt(query.querytype ?? '0'), Number(query.isquickfindquery) === 1, Number(query.isdefault) === 1);
+}
 
+export function parseResolvedViewContent(fetch: string | object, layout: string | object, name: string, querytype: number, isQuickFind: boolean, isDefault: boolean): ViewModel {
+  const query = {
+    fetchxml: typeof fetch === 'string' ? parser.parse(fetch) : fetch,
+    layoutxml: typeof layout === 'string' ? parser.parse(layout) : layout,
+  };
   const aliasMap = buildAliasMap(query.fetchxml);
 
   const cells = query.layoutxml?.grid?.row?.cell ?? [];
@@ -126,10 +136,6 @@ export function parseViewXml(viewXmlPath: string): ViewModel | null {
       return colName;
     })
     .filter(Boolean);
-
-  const querytype = parseInt(query.querytype ?? '0');
-  const isQuickFind = Number(query.isquickfindquery) === 1;
-  const isDefault = Number(query.isdefault) === 1;
 
   return {
     name,

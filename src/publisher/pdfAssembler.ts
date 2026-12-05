@@ -25,7 +25,7 @@ import { h, mermaid, pt } from '../docmodel/nodes.js';
 import type { DocNode } from '../docmodel/nodes.js';
 import type { Content } from 'pdfmake/interfaces.js';
 import {
-  renderOverview,
+  renderOverview, renderSnapshotInventory,
   renderTableIndex, renderTableColumns, renderTableViews,
   renderTableForms, renderTableRelationships, renderTableUsedByFlows,
   renderTableBusinessRules, renderSingleBusinessRule,
@@ -86,7 +86,7 @@ export async function buildPdfDocument(
     solutions, flows, pluginAssemblies.filter(a => a.assemblyName.trim() !== ''),
     webResources, classicWorkflows, businessRules,
     securityRoles, envVars, globalChoices,
-    emailTemplates, modelDrivenApps, connectionRefs
+    emailTemplates, modelDrivenApps, connectionRefs, mergedSolution
   ), 0);
 
   // ---- Data Model ---- (section at depth 0, tables at depth 1, subpages at depth 2)
@@ -232,6 +232,8 @@ export async function buildPdfDocument(
       push(content, renderPowerPagesSitePage(site), 1);
     }
   }
+
+  push(content, renderSnapshotInventory(mergedSolution), 0);
 
   // ---- Write to disk ----
   const buffer = await toBuffer(buildDocDefinition(content));
