@@ -50,6 +50,16 @@ export interface ResolvedEntityDoc {
   relationships: ResolvedRelationshipDoc[];
 }
 
+export type DocumentationKind = 'workflow' | 'plugin' | 'webResource' | 'securityRole' | 'globalChoice' | 'environmentVariable' | 'emailTemplate' | 'modelDrivenApp' | 'powerPages';
+
+export interface DocumentationDefinition {
+  schemaVersion: 1;
+  kind: DocumentationKind;
+  /** Explicit when metadata APIs cannot include unpublished changes. */
+  publicationMode?: 'asIfPublished' | 'published' | 'notApplicable';
+  data: Record<string, unknown>;
+}
+
 export interface ResolvedComponentRecordDoc {
   componentType: number;
   componentTypeName: string;
@@ -58,6 +68,8 @@ export interface ResolvedComponentRecordDoc {
   isManaged: boolean | null;
   attributes: Record<string, unknown>;
   resolutionStatus: 'resolved' | 'unmapped' | 'failed';
+  /** Raw, versioned source definition plus related records needed by offline adapters. Absent in legacy snapshots. */
+  documentation?: DocumentationDefinition;
 }
 
 export interface ResolvedSolutionDoc {
@@ -81,6 +93,8 @@ export interface SnapshotManifest {
   sourceSolutions: string[];
   solutions: ResolvedSolutionDoc[];
   retrieveAsIfPublished: boolean;
+  metadataPublicationMode?: 'asIfPublished' | 'published' | 'mixed';
+  documentationRequested?: boolean;
   complete: boolean;
   diagnostics: ExportDiagnostic[];
   indexFile: string;

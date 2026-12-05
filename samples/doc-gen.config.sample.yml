@@ -8,7 +8,8 @@
 #
 # solutions[].path and output.path below are relative to wherever the pipeline
 # runs the command from (the repo root, in the sample pipeline) — not to this
-# file's own folder. Only cacheFile/cache.dir resolve relative to this file.
+# file's own folder. snapshot.path, output.wordTemplate and cacheFile/cache.dir
+# resolve relative to this file.
 #
 # Full documentation: https://github.com/lewginn/PowerAutoDocs
 # =============================================================================
@@ -49,6 +50,23 @@ solutions:
 # First capture using powerautodocs-index with DATAVERSE_ACCESS_TOKEN injected
 # through the environment. The capture is a deduplicated union of effective
 # definitions, not individual solution-layer history or a solution ZIP.
+# Default capture includes raw schema-version-1 documentation definitions for
+# supported workflows/flows/business rules, plugin graphs, JS web resources,
+# role grants, global choices, env vars, templates, apps and enhanced Power Pages.
+# These feed existing IR/renderers; Power Pages still needs its opt-in below.
+# --inventory-only (programmatic documentation: false) omits extended definitions;
+# --index-only writes just the index, not a consumable documentation snapshot.
+# Strict required detail errors abort; --allow-partial retains failed records and
+# diagnostics, but consuming them separately requires snapshot.allowPartial: true.
+# Entity metadata is RetrieveAsIfPublished; global choices are published-only.
+# The manifest marks this combination metadataPublicationMode: mixed when present.
+# Sequential reads are not transactionally consistent or historical solution layers.
+# Classic adx portals, canvas internals, charts and unsupported workflow kinds
+# remain inventory/unmapped. Complete means supported retrieval, not all types.
+# Legacy snapshots remain usable; bare records do not gain behavioral detail.
+# Env-var value references are captured without resolving secrets. Power Pages
+# web files capture MIME metadata only (no binary); lists carry saved-query labels.
+# APIs have synthetic validation only; real Dataverse/C# comparison is unverified.
 # Keep snapshots/indexes out of Git; they contain client definitions.
 # -----------------------------------------------------------------------------
 # snapshot:
@@ -200,7 +218,7 @@ render:
 # -----------------------------------------------------------------------------
 # COMPONENTS
 # Enable or disable individual component types.
-# This controls what gets rendered — all components are always parsed.
+# Controls supported component documentation; does not narrow the captured index.
 # -----------------------------------------------------------------------------
 components:
   tables: true

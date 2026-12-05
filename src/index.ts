@@ -154,6 +154,17 @@ export async function main(configDir?: string): Promise<void> {
         allSolutions.push(...parsed.sourceSolutions.map(source => ({ ...source, tables: [] })));
       }
       allConnectionReferences.push(...parsed.connectionReferences);
+      allFlows.push(...parsed.flows);
+      allClassicWorkflows.push(...parsed.classicWorkflows);
+      allBusinessRules.push(...parsed.businessRules);
+      allPluginAssemblies.push(...parsed.pluginAssemblies);
+      allWebResources.push(...parsed.webResources);
+      allSecurityRoles.push(...parsed.securityRoles);
+      allEnvVars.push(...parsed.environmentVariables);
+      allGlobalChoices.push(...parsed.globalChoices);
+      allEmailTemplates.push(...parsed.emailTemplates);
+      allModelDrivenApps.push(...parsed.modelDrivenApps);
+      allPowerPages.push(...parsed.powerPages);
       log('success', `Tables: ${parsed.solution.tables.length} entities`);
       if (config.components.tables) {
         for (const table of parsed.solution.tables) writeTableMarkdown(table, `${outputPath}/tables`, config);

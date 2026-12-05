@@ -98,9 +98,11 @@ output:
 
 Omit `solutions` in snapshot mode (an empty array is accepted); **an explicit nonempty XML `solutions` list plus `snapshot` fails config loading**. Omit `snapshot` to preserve existing XML behavior. Capture and document generation are separate commands: documentation reads local artifacts and needs no Dataverse token.
 
-The schema-version-1 manifest records capture time, source solution identities, `retrieveAsIfPublished`, completeness, diagnostics and declared artifact filenames. DTOs are shared at `src/dataverse/contracts.ts`. Metadata includes unpublished customizations; the result is a deduplicated union of **effective environment definitions**, not reconstructed solution layers. Detailed adapters cover tables/columns/relationships/forms/views/connection references only. Other captured records remain inventory (`resolved`, `unmapped`, `failed`); `resolved` is not a claim of complete behavioral documentation. Provenance and inventory appear in all three output assemblers.
+The schema-version-1 manifest records capture time, source solution identities, `retrieveAsIfPublished`, completeness, diagnostics and declared artifact filenames, with optional `documentationRequested` and `metadataPublicationMode`. DTOs are shared at `src/dataverse/contracts.ts`. Entity metadata includes unpublished customizations, but global choices are **published-only**; `metadataPublicationMode: mixed` explicitly records that combination when published choice definitions are captured. The result is a deduplicated union of **effective environment definitions**, not reconstructed solution layers or a transactionally consistent capture.
 
-**Live parity with a Dataverse environment/XML export is not yet verified.** A complete capture means retrieval succeeded within the supported capture scope, not that every component type has a detailed adapter.
+Core table/column/relationship/form/view/connection-reference adapters now coexist with raw definition adapters for supported workflows/flows/business rules, plugin graphs, JavaScript, native role grants, global choices, environment variables, templates, model-driven apps and enhanced-model Power Pages. The existing component IR arrays feed all three assemblers; no new IR renderers are added. Power Pages remains opt-in. Legacy schema-version-1 snapshots are usable; bare records without extended definitions remain inventory-only where no existing core adapter applies. Unsupported types (including classic `adx` portals, canvas internals, charts and unsupported workflow kinds) retain inventory (`resolved`, `unmapped`, `failed`); `resolved` means captured, not complete behavioral documentation.
+
+**API validation is synthetic/offline only; a real Dataverse run and C# comparison are not yet verified.** Complete means supported data was retrieved, not every possible platform type. See the capture scope below.
 
 ### `output`
 
@@ -194,7 +196,7 @@ Controls what the parsers keep. Applied inside `solutionParser.ts:52-70`.
 
 ### `components`
 
-**These toggles gate parsing, not just rendering** — a disabled component is never parsed at all (`index.ts:194-284`, `solutionParser.ts:60-70`). The sample config's comment "all components are always parsed" (sample.yml:79) is wrong.
+**In XML mode these toggles gate parsing, not just rendering** — a disabled component is never parsed at all (`index.ts:194-284`, `solutionParser.ts:60-70`). In snapshot mode they control supported documentation adaptation/output, not the captured component index.
 
 | Field | Default | Gate site |
 |-------|---------|-----------|
@@ -344,7 +346,8 @@ Additional TypeScript bin: `dist/dataverse/indexCli.js`. Uses native Node `fetch
 | `--out FILE` | `solution-components.json` | Component index compatible with the original C# merger's index shape. |
 | `--resolved-out DIR` | `resolved-definitions` | Full snapshot directory: `manifest.json`, embedded `solution-components.json`, `entities/*.json`, numeric `components/<componentType>/<objectId>.json` folders, `schema-summary.md`. |
 | `--index-only` | `false` | Writes only the index; does not produce a consumable full snapshot. Metadata needed for index expansion still requires live reads. |
-| `--allow-partial` | `false` | Allows retrieval failures to persist as diagnostics/incomplete capture. Without it retrieval failures abort before output is written. |
+| `--inventory-only` | `false` | Omits extended raw documentation definitions, retaining row-only component capture and core metadata; programmatic equivalent: `CaptureOptions.documentation: false`. Default capture includes supported extended definitions. |
+| `--allow-partial` | `false` | Retains failed records and diagnostics in an incomplete capture after required detail retrieval/validation errors. Strict mode aborts before output is written. Consumption independently requires `snapshot.allowPartial: true`. |
 | `--token-env NAME` | `DATAVERSE_ACCESS_TOKEN` | Environment-variable **name**, not a token value. |
 | `--help` | — | Shows capture usage without login or capture. |
 
@@ -356,7 +359,19 @@ Live capture reads definitions sequentially; it is **not a server-side transacti
 
 Output paths for this standalone exporter resolve from cwd. The documentation config's `snapshot.path` then resolves from configDir, so point it at the actual capture directory when those bases differ. The default standalone index is also embedded in the snapshot. Requests are GET-only, with bounded paging/retries and same-origin/API-path checks on continuations and redirects; external bearer acquisition and permissions remain the caller's responsibility.
 
-The twelve record retrieval maps in `src/dataverse/exporter.ts` cover roles, views, workflows, charts, forms, web resources, sitemaps, model-driven apps, plugin assemblies, plugin steps, canvas-app metadata and connection references. This is **capture scope, not twelve complete documentation adapters**. Table/column/relationship metadata is resolved separately with unpublished-inclusive `RetrieveAsIfPublished=true`. Targeted `RetrieveEntity` is complemented by a cached, environment-wide `RetrieveAllEntities` read for attribute/relationship metadata-ID resolution: the public Web API does not expose SDK `RetrieveAttribute` / `RetrieveRelationship` functions. This fallback can carry a large environment-wide metadata payload even when only a small solution is selected; the output remains restricted to the indexed/expanded union. Remaining records retain inventory status/provenance rather than invented behavior or solution-layer attribution. Live Dataverse parity remains unverified.
+`src/dataverse/documentation.ts` dispatches raw schema-version-1 definitions by family:
+
+- Workflow categories **5 modern, 0 classic, 3 action, 2 business rule**; other kinds remain inventory/unmapped.
+- Plugin component types **90–93**: actual parent IDs form assembly/type/step/image graphs. Only indexed steps plus the parent of an explicitly indexed image and related images are included; parent resolution does not authorize an assembly-wide step sweep.
+- `webresourceset` base64 JavaScript feeds the existing function/JSDoc/namespace analyser.
+- Native security-role grants bind to entity metadata `PrivilegeType` for operation/depth mapping.
+- Global choices **9** capture published definitions only; environment variables **380/381** capture definitions and value references without secret resolution; templates **36** adapt subject/body and use logical entity names.
+- Model-driven apps **80** resolve membership through `_appmoduleidunique_value`, role association and metadata-discovered `appsetting`/`settingdefinition` relationships.
+- Enhanced-model Power Pages site/component/language tables are discovered dynamically through allowlisted `ObjectTypeCode` metadata, using the existing numeric component mapping. Web files carry MIME metadata only (no binary); lists resolve saved-query labels. Classic `adx` portal schema is unsupported.
+
+These augment core metadata/record capture, not every possible platform type. Canvas internals and charts remain inventory. Parent/child graphs are deduplicated before existing IR arrays feed all assemblers. `--inventory-only` / `documentation: false` omits extended definitions, not existing core metadata. Bare legacy records do not acquire invented behavioral detail.
+
+Table/column/relationship metadata remains unpublished-inclusive (`RetrieveAsIfPublished=true`). Targeted `RetrieveEntity` is complemented by cached environment-wide `RetrieveAllEntities` for attribute/relationship metadata-ID resolution; public Web API does not expose SDK `RetrieveAttribute` / `RetrieveRelationship` functions. This fallback can carry a large payload even for a small solution; output stays restricted to the indexed/expanded union. Global choices intentionally differ: published-only definitions carry publication provenance and cause manifest `metadataPublicationMode: mixed` alongside unpublished-inclusive entity metadata. Sequential reads are neither transactionally consistent nor historical layers. Only synthetic/offline API validation exists; a real Dataverse run and C# comparison remain unverified.
 
 **Connection-reference mapping limitation:** the exporter retains original C# component type `10142` and preserves index IDs/types unchanged. Public solution-component choice documentation does not establish `10142` as a stable connection-reference type; live compatibility is unverified. Types `371`/`372` mean connectors, not connection references, and are not blindly remapped. The adapter identifies connection references by resolved `componentTypeName: 'connectionreference'`, preserves matching numeric index identity and validates the embedded primary key when present. This evidence establishes neither a stable numeric code nor an environment-specific ObjectTypeCode; do not guess alternate numeric IDs.
 
@@ -545,4 +560,4 @@ Other details worth knowing:
 
 These are what clients actually deploy. **Any schema change must be mirrored into `doc-gen.config.sample.yml`** or client deployments drift silently — mirroring it is part of the change, not a follow-up.
 
-Two known inaccuracies in the sample worth fixing when you're next in there: line 79 claims "all components are always parsed" (they are not — the toggles gate parsing), and it does not document the `parse.excludedColumns` replace-not-extend behaviour.
+The sample does not yet document the `parse.excludedColumns` replace-not-extend behaviour; the field reference above does. Its component-selection comments no longer claim every component is always parsed.

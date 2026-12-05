@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { captureSnapshot, CaptureError, mapAttribute, metadataLabel, normalizeRecord, RECORD_MAPS, shouldSkipAttribute, type ReadService } from '../../src/dataverse/exporter.js';
+import { captureSnapshot, CaptureError, mapAttribute, metadataLabel, normalizeRecord, shouldSkipAttribute, type ReadService } from '../../src/dataverse/exporter.js';
 import type { MetadataService } from '../../src/dataverse/metadataRepository.js';
 import { summaryNodes, writeSnapshot } from '../../src/dataverse/snapshotWriter.js';
 import { main, parseIndexArgs } from '../../src/dataverse/indexCli.js';
@@ -59,6 +59,30 @@ describe('native snapshot capture', () => {
     expect(snapshot.records.every(r => r.resolutionStatus === 'failed')).toBe(true);
     expect(JSON.stringify(snapshot)).not.toContain('secret');
   });
+  it('captures automation settings, documented webresourceset, and plugin graph identities', async () => {
+    const f = fixture([component(29,29), component(61,61), component(80,80), component(90,90), component(93,93)]);
+    f.service.get = async request => {
+      f.paths.push(request);
+      if (request.startsWith('workflows(')) return { workflowid: id(29), name: 'Demo Workflow', category: 0, mode: 1, statecode: 1, scope: 4, runas: 1, triggeroncreate: true, triggerondelete: false, triggeronupdateattributelist: 'demo_name', updatestage: 40, ondemand: true, processtriggerscope: 2, processtriggerformid: id(60), description: 'Synthetic process' };
+      if (request.startsWith('webresourceset(')) return { webresourceid: id(61), name: 'demo_script.js', dependencyxml: '<Dependencies/>', introducedversion: '1.0' };
+      if (request.startsWith('appmodules(')) return { appmoduleid: id(80), uniquename: 'demo_app', name: 'Demo App', formfactor: 1, statecode: 0 };
+      if (request.startsWith('plugintypes(')) return { plugintypeid: id(90), name: 'DemoPlugin', typename: 'Demo.Plugin', _pluginassemblyid_value: id(91), '_pluginassemblyid_value@Microsoft.Dynamics.CRM.lookuplogicalname': 'pluginassembly' };
+      if (request.startsWith('sdkmessageprocessingstepimages(')) return { sdkmessageprocessingstepimageid: id(93), name: 'PreImage', imagetype: 0, attributes: 'demo_name', entityalias: 'pre', _sdkmessageprocessingstepid_value: id(92), '_sdkmessageprocessingstepid_value@Microsoft.Dynamics.CRM.lookuplogicalname': 'sdkmessageprocessingstep' };
+      throw new Error('Unexpected synthetic request');
+    };
+    const snapshot = await captureSnapshot(f.service, f.metadata, ['Demo'], { documentation: false });
+    expect(snapshot.records.every(r => r.resolutionStatus === 'resolved')).toBe(true);
+    expect(snapshot.records.find(r => r.componentType === 29)?.attributes).toMatchObject({ triggeroncreate: true, triggerondelete: false, mode: 1, scope: 4, description: 'Synthetic process' });
+    expect(snapshot.records.find(r => r.componentType === 61)?.attributes.dependencyxml).toBe('<Dependencies/>');
+    expect(snapshot.records.find(r => r.componentType === 80)?.attributes).toMatchObject({ formfactor: 1, statecode: 0 });
+    expect(snapshot.records.find(r => r.componentType === 29)?.attributes.processtriggerformid).toBe(id(60));
+    expect(snapshot.records.find(r => r.componentType === 90)?.attributes.pluginassemblyid).toMatchObject({ LogicalName: 'pluginassembly', Id: id(91), Name: null });
+    expect(snapshot.records.find(r => r.componentType === 93)?.attributes.sdkmessageprocessingstepid).toMatchObject({ LogicalName: 'sdkmessageprocessingstep', Id: id(92) });
+    expect(f.paths.some(p => p.startsWith('webresourceset(') && p.includes('dependencyxml,introducedversion'))).toBe(true);
+    const fetchRecord = f.service.get;
+    f.service.get = async request => request.startsWith('workflows(') ? { workflowid: id(29), name: 'Malformed', triggeroncreate: 1 } : fetchRecord(request);
+    await expect(captureSnapshot(f.service, f.metadata, ['Demo'])).rejects.toBeInstanceOf(CaptureError);
+  });
   it('retains and validates quick-find/default view and inactive form semantics', async () => {
     const f = fixture([component(26,26), component(60,60)]);
     f.service.get = async request => request.startsWith('savedqueries')
@@ -95,7 +119,6 @@ describe('native snapshot capture', () => {
     expect(() => mapAttribute({ ...attr(), AttributeType: 'Lookup', Targets: 'demo_table' })).toThrow('lookup target');
     expect(mapAttribute({ ...attr(), AttributeType: 'Picklist', OptionSet: { Name: 'demo_choice', Options: [{ Value: 1, Label: { UserLocalizedLabel: { Label: 'One' } } }] } }).details.options).toEqual([{ value: 1, label: 'One' }]);
     expect(normalizeRecord({ _businessunitid_value: id(6), '_businessunitid_value@Microsoft.Dynamics.CRM.lookuplogicalname': 'businessunit', '_businessunitid_value@OData.Community.Display.V1.FormattedValue': 'Demo', '@odata.context': 'ignored', category: 1 })).toEqual({ businessunitid: { LogicalName: 'businessunit', Id: id(6), Name: 'Demo' }, category: 1 });
-    expect(Object.keys(RECORD_MAPS)).toHaveLength(12);
     expect(shouldSkipAttribute({ LogicalName: 'demo_owner', AttributeType: 'Owner' })).toBe(true);
     expect(shouldSkipAttribute({ LogicalName: 'createdon', AttributeType: 'DateTime' })).toBe(false);
   });

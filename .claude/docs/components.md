@@ -52,7 +52,23 @@ survive `excludeStandardRelationships: true`. Snapshot input is unaffected. Impl
 | Offline input adapter | `src/parsers/snapshotParser.ts`, `src/index.ts` | Validates declared artifacts and identity/path containment; emits existing IR. `snapshot.path` is config-dir-relative; mutually exclusive with explicit nonempty XML solutions |
 | Snapshot provenance/inventory | `src/ir/solution.ts`, `src/renderers/snapshotInventoryRenderer.ts` | Additive IR fields; semantic `DocNode[]` wired into wiki, Word and PDF assemblers |
 
-These entries are **implemented in the current working tree**, not a release announcement or proof of live parity. Live Dataverse/XML parity is **not yet verified**. Detailed snapshot adapters cover tables, columns, relationships, forms, views and connection references. Twelve record maps capture roles, views, workflows, charts, forms, web resources, sitemaps, apps, plugin assemblies/steps, canvas-app metadata and connection references; all other captured records remain inventory, not complete behavioral documentation. Inventory retains `resolved` (captured), `unmapped` and `failed` states. A complete capture does not imply every type has a detailed adapter; an incomplete capture does not imply missing components are absent.
+These entries are **implemented on `feature/live-documentation-parity`**, not a release announcement or proof of live parity. API validation is synthetic/offline only: a real Dataverse run and C# comparison are **not yet verified**. `src/dataverse/documentation.ts` dispatches raw schema-version-1 definitions; `snapshotDocumentation.ts` family adapters feed existing IR arrays, and `src/index.ts` wires them to all three assemblers without new IR renderers.
+
+| Extended definition | Implemented capture → existing IR scope |
+|---------------------|----------------------------------------|
+| Workflow | Category 5 modern flow, 0 classic workflow, 3 action, 2 business rule |
+| Plugin (90–93) | Actual assembly/type/step/image parent IDs; indexed steps plus explicit-image parent and related images, not an assembly-wide step sweep |
+| JS web resource | `webresourceset` base64 content → namespace/function/JSDoc analysis |
+| Security role | Native grants + entity metadata `PrivilegeType` binding → operation/depth matrix |
+| Global choice (9) | Published definitions/options only; manifest explicitly marks mixed publication provenance |
+| Environment variable (380/381) | Definition/value references; no secret resolution |
+| Template (36) | Subject/body adaptation and logical entity names |
+| Model-driven app (80) | `_appmoduleidunique_value` membership, role association, metadata-discovered `appsetting`/`settingdefinition` relationships |
+| Enhanced-model Power Pages | Dynamic allowlisted `ObjectTypeCode` discovery for site/component/language tables; existing numeric component mapping; MIME metadata only for web files (no binary), saved-query labels for lists; opt-in |
+
+These supplement the existing detailed table/column/relationship/form/view/connection-reference adapters. Parent/child graphs are deduplicated across selected solutions. Default capture includes extended definitions; `--inventory-only` / programmatic `documentation: false` omits them, while `--index-only` remains index-only. Strict required detail errors abort; `--allow-partial` preserves failed records and diagnostics, and consuming them requires `snapshot.allowPartial` separately.
+
+Classic `adx` portals, canvas internals, charts, unsupported workflow kinds and other unsupported types remain inventory/unmapped. Legacy schema-version-1 snapshots are still accepted; bare records without extended definitions remain inventory-only where no existing core adapter applies. Inventory retains `resolved` (captured), `unmapped` and `failed` states. Complete means supported data was retrieved, **not every possible platform type**. An incomplete capture does not prove missing components are absent. Entity metadata remains `RetrieveAsIfPublished`; published-only global choices yield manifest `metadataPublicationMode: mixed` when present. Sequential reads do not reconstruct historical layers or guarantee transactional consistency.
 
 Connection-reference capture retains the original C# mapping `10142`; public solution-component choice documentation does not establish that value as stable, and live compatibility remains unverified. Index IDs/types are preserved, not rewritten. Connector types `371`/`372` are not connection references and must not be blindly remapped; the adapter identifies connection references by resolved `componentTypeName: 'connectionreference'`, retains matching numeric index identity and validates the embedded primary key when present. The evidence does not establish an environment-specific ObjectTypeCode either.
 
@@ -108,7 +124,7 @@ Scheduled (recurrence-triggered) flows are **already parsed** as a `FlowTriggerT
 
 | Parser | File | Entry point | IR output | Notes |
 |--------|------|-------------|-----------|-------|
-| Snapshot DTO adapter | `snapshotParser.ts` | `loadSnapshot()`, `parseSnapshot()` | `SolutionModel` + connection references | Alternative input; tables/columns/relationships/forms/views/connection refs detailed, remaining records inventory |
+| Snapshot DTO adapter | `snapshotParser.ts` + `snapshotDocumentation.ts` family adapters | `loadSnapshot()`, `parseSnapshot()` | `SolutionModel` + existing component IR arrays | Core metadata plus supported workflow/plugin/JS/role/choice/env-var/template/app/enhanced-Power-Pages definitions; graphs deduplicated; bare/unsupported records retain inventory |
 | Solution Manifest | `solutionManifestParser.ts` | `parseSolutionManifest()` | `SolutionModel` | Reads `Other/Solution.xml`. Runs for every solution |
 | Per-solution orchestrator | `solutionParser.ts` | `parseSolution()` | `TableModel[]` | **Not a leaf parser.** Walks `Entities/`, delegates to `tableParser`, applies column filters, wires in views/forms/relationships per the `components` toggles (`solutionParser.ts:60-70`) |
 | Entity / Table | `tableParser.ts` | `parseEntityXml()` | `TableModel` + `ColumnModel` | `isCustom` detection, lookup targets |

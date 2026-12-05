@@ -20,6 +20,8 @@ export interface SnapshotProvenanceModel {
   sourceSolutions: string[];
   complete: boolean;
   retrieveAsIfPublished: boolean;
+  metadataPublicationMode?: 'asIfPublished' | 'published' | 'mixed';
+  documentationRequested?: boolean;
 }
 
 export interface SolutionModel {

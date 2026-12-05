@@ -27,6 +27,6 @@ export interface EnvironmentVariableModel {
   currentValue: string | undefined;
   /** Whether this variable is required */
   isRequired: boolean;
-  /** Whether the value is stored in a secret store (0=none, 1=Azure KV, 2=MS Secret Store) */
+  /** Provider for Secret variables: 0=Azure Key Vault, 1=Dataverse. Not a secret/non-secret flag. */
   secretStore: number;
 }

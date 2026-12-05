@@ -6,6 +6,11 @@ import type { DocGenConfig } from '../config/schema.js';
 import type { SolutionModel, TableModel, ColumnType, ConnectionReferenceModel, ComponentInventoryModel } from '../ir/index.js';
 import { parseFormContent } from './formParser.js';
 import { parseResolvedViewContent } from './viewParser.js';
+import { validateDocumentation } from '../dataverse/documentation.js';
+import { documentationAdapters, emptyDocumentation, mergeDocumentation } from './snapshotDocumentation.js';
+import type { DocumentationCollections } from './snapshotDocumentationTypes.js';
+import { metadataArray } from '../dataverse/metadataRepository.js';
+import { guid } from '../dataverse/transport.js';
 
 type JsonObject = Record<string, unknown>;
 function object(value: unknown, label: string): JsonObject {
@@ -61,6 +66,8 @@ export function loadSnapshot(snapshotPath: string, allowPartial = false, warn: (
   if (!sources.length || new Set(sources.map(s => s.toLowerCase())).size !== sources.length) throw new Error('Snapshot sourceSolutions must be nonempty and unique');
   boolean(manifest.complete, 'complete');
   boolean(manifest.retrieveAsIfPublished, 'retrieveAsIfPublished');
+  if (manifest.documentationRequested !== undefined) boolean(manifest.documentationRequested, 'documentationRequested');
+  if (manifest.metadataPublicationMode !== undefined && !['asIfPublished', 'published', 'mixed'].includes(manifest.metadataPublicationMode as string)) throw new Error('Invalid snapshot metadataPublicationMode');
   const solutions = array(manifest.solutions, 'solutions');
   const names: string[] = [];
   for (const value of solutions) {
@@ -149,8 +156,15 @@ export function loadSnapshot(snapshotPath: string, allowPartial = false, warn: (
       if ((attributes[primaryKey] as string).toLowerCase() !== (record.objectId as string).toLowerCase()) throw new Error('Snapshot record primary key mismatch');
     }
     if (!['resolved', 'unmapped', 'failed'].includes(record.resolutionStatus as string)) throw new Error('Invalid snapshot resolutionStatus');
+    if (record.documentation !== undefined) {
+      object(record.documentation, 'documentation');
+      if (record.resolutionStatus !== 'resolved') throw new Error('Unresolved snapshot record carries documentation');
+      validateDocumentation(record.documentation as ResolvedComponentRecordDoc['documentation'] & {}, record as unknown as ResolvedComponentRecordDoc);
+    }
     return record as unknown as ResolvedComponentRecordDoc;
   });
+  if (recordDocs.some(r => r.documentation?.publicationMode === 'published') && !['published', 'mixed'].includes(manifest.metadataPublicationMode as string)) throw new Error('Snapshot hides published-only metadata provenance');
+  if (manifest.metadataPublicationMode === 'published' && manifest.retrieveAsIfPublished) throw new Error('Conflicting snapshot publication provenance');
   const covered = new Set<string>();
   const matches = (type: number, guid: string, schemaName?: string): void => {
     const entryKey = key(type, guid);
@@ -218,7 +232,7 @@ function xml(value: unknown, root: string): string {
 }
 
 /** One deduplicated union, not a reconstruction of individual solution layers. */
-export function parseSnapshot(snapshot: ResolvedSnapshot, config: DocGenConfig, warn: (message: string) => void = console.warn): { solution: SolutionModel; connectionReferences: ConnectionReferenceModel[]; sourceSolutions: ResolvedSnapshot['manifest']['solutions'] } {
+export function parseSnapshot(snapshot: ResolvedSnapshot, config: DocGenConfig, warn: (message: string) => void = console.warn): DocumentationCollections & { solution: SolutionModel; connectionReferences: ConnectionReferenceModel[]; sourceSolutions: ResolvedSnapshot['manifest']['solutions'] } {
   const tables: TableModel[] = snapshot.entities.map(entity => ({
     logicalName: entity.logicalName, displayName: entity.displayName ?? entity.logicalName, pluralDisplayName: entity.pluralDisplayName ?? '',
     description: entity.description ?? '', isCustom: entity.isCustomEntity ?? entity.logicalName.includes('_'), isActivity: entity.isActivity ?? false,
@@ -244,6 +258,8 @@ export function parseSnapshot(snapshot: ResolvedSnapshot, config: DocGenConfig, 
     }
   }
   const refs: ConnectionReferenceModel[] = [];
+  const documentation = emptyDocumentation();
+  const unsupportedPortalIds = new Map<string, Set<string>>();
   for (const record of snapshot.records) {
     // Use the resolved table name; the legacy numeric connection-reference code is not publicly verified.
     const isConnectionReference = record.componentTypeName.toLowerCase() === 'connectionreference';
@@ -255,6 +271,20 @@ export function parseSnapshot(snapshot: ResolvedSnapshot, config: DocGenConfig, 
     let status = record.resolutionStatus; let reason = '';
     if (status === 'resolved') {
       try {
+        if (record.documentation) {
+          validateDocumentation(record.documentation, record);
+          for (const adapter of documentationAdapters) {
+            const models = adapter(record, config, tables);
+            if (models !== undefined) { mergeDocumentation(documentation, models); mapped = true; break; }
+          }
+          if (record.documentation.kind === 'powerPages' && config.components.powerPages) {
+            const data = record.documentation.data;
+            const siteId = guid((data.definition as Record<string, unknown>).powerpagesiteid);
+            const ids = unsupportedPortalIds.get(siteId) ?? new Set<string>();
+            for (const c of metadataArray(data.components)) if (![1,2,3,4,5,6,7,8,9,10,11,12,13,15,17,27].includes(c.powerpagecomponenttype as number)) ids.add(guid(c.powerpagecomponentid));
+            unsupportedPortalIds.set(siteId, ids);
+          }
+        }
         const a = record.attributes;
         const entityName = a.objecttypecode ?? a.returnedtypecode;
         const table = tables.find(t => t.logicalName === entityName);
@@ -281,7 +311,8 @@ export function parseSnapshot(snapshot: ResolvedSnapshot, config: DocGenConfig, 
           mapped = true;
         }
       } catch (err) {
-        status = 'unmapped'; reason = (err as Error).message;
+        mapped = false; status = 'unmapped'; reason = (err as Error).message;
+        if (record.documentation && !config.snapshot?.allowPartial) throw new Error(`Snapshot documentation could not be mapped: ${record.componentTypeName} ${record.objectId}: ${reason}`);
         warn(`Snapshot ${record.componentTypeName} ${record.objectId} could not be mapped: ${reason}`);
       }
     }
@@ -297,11 +328,16 @@ export function parseSnapshot(snapshot: ResolvedSnapshot, config: DocGenConfig, 
     table.forms.sort((a, b) => formOrder.indexOf(a.type) - formOrder.indexOf(b.type));
     table.views.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
   }
+  for (const site of documentation.powerPages) {
+    site.otherComponentCount = unsupportedPortalIds.get(site.id)?.size ?? 0;
+    for (const value of Object.values(site)) if (Array.isArray(value)) value.sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name));
+  }
   refs.sort((a, b) => a.displayName.localeCompare(b.displayName));
   const single = snapshot.manifest.solutions.length === 1 ? snapshot.manifest.solutions[0] : undefined;
   const provenance = {
     generatedUtc: snapshot.manifest.generatedUtc, sourceSolutions: snapshot.manifest.sourceSolutions,
     complete: snapshot.manifest.complete, retrieveAsIfPublished: snapshot.manifest.retrieveAsIfPublished,
+    metadataPublicationMode: snapshot.manifest.metadataPublicationMode, documentationRequested: snapshot.manifest.documentationRequested,
   };
   const solution: SolutionModel = {
     uniqueName: single?.uniqueName ?? 'snapshot-union', displayName: single?.displayName ?? `Snapshot union (${snapshot.manifest.sourceSolutions.join(', ')})`,
@@ -309,5 +345,5 @@ export function parseSnapshot(snapshot: ResolvedSnapshot, config: DocGenConfig, 
     publisher: single?.publisher ?? { uniqueName: '', displayName: 'Multiple source publishers', prefix: '' }, tables, componentInventory: inventory,
     snapshotProvenance: provenance,
   };
-  return { solution, connectionReferences: refs, sourceSolutions: snapshot.manifest.solutions };
+  return { ...documentation, solution, connectionReferences: refs, sourceSolutions: snapshot.manifest.solutions };
 }

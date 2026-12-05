@@ -551,6 +551,21 @@ function attachComponents(
  * Returns [] when the site asset file is absent — there is then nothing to anchor
  * components to.
  */
+export function parsePowerPagesRecords(site: Record<string, unknown>, languages: Record<string, unknown>[], components: Record<string, unknown>[], viewNames = new Map<string, string>(), mimeTypes = new Map<string, string>()): PowerPagesModel {
+  const model = newSiteModel(str(site.powerpagesiteid), str(site.name));
+  model.dataModelVersion = num(site.datamodelversion);
+  const content = parseContent(site.content) ?? {};
+  model.defaultLanguageId = str(content.defaultlanguage) || null;
+  model.headerWebTemplateId = str(content.headerwebtemplateid) || null;
+  model.footerWebTemplateId = str(content.footerwebtemplateid) || null;
+  model.defaultBotConsumerId = str(content.defaultbotconsumerid) || null;
+  model.websiteLanguageLcid = num(content.website_language);
+  model.languages = languages.map(rec => ({ id: str(rec.powerpagesitelanguageid), name: str(rec.name), displayName: str(rec.displayname), languageCode: str(rec.languagecode), lcid: num(rec.lcid) }));
+  for (const rec of components) mapComponent({ ...rec, powerpagesitelanguageid: rec._powerpagesitelanguageid_value,
+    filecontent: { '@_mimetype': mimeTypes.get(str(rec.powerpagecomponentid)) } }, { model }, viewNames);
+  return model;
+}
+
 export function parsePowerPages(solutionRoot: string): PowerPagesModel[] {
   const assetsDir = path.join(solutionRoot, 'Assets');
   const models = parseSites(assetsDir);
