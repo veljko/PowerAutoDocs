@@ -167,6 +167,49 @@ one carrying junk inside — those exercise different paths, and only the first 
 
 ---
 
+## Snapshot documentation adapters — extending an existing component
+
+Live capture and offline adaptation are separate contracts. For an already supported IR
+component, extend this path rather than adding a new renderer:
+
+1. `src/dataverse/contracts.ts`: additive optional raw `documentation` definitions with
+   `schemaVersion: 1`, kind/data and publication provenance. Preserve bare legacy records
+   and schema-version-1 snapshot compatibility; do not store `DocNode[]` or format strings.
+2. `src/dataverse/documentation.ts` dispatches family resolution/validation in
+   `automationDocumentation.ts`, `metadataDocumentation.ts` and `appDocumentation.ts`.
+   Default capture requests extended definitions. Preserve `--inventory-only` /
+   `CaptureOptions.documentation: false` as row-only capture and `--index-only` as index-only.
+   Required detail errors must abort strict capture; `--allow-partial` retains failed records
+   and diagnostics, not a false success.
+3. `src/parsers/snapshotParser.ts` validates declared artifacts and definitions;
+   `snapshotDocumentation.ts` family adapters emit existing IR arrays. Deduplicate
+   parent/child graphs by actual IDs, preserving selected membership. Plugin 90–93 scope is
+   indexed steps plus explicit-image parent steps and related images, not all assembly steps.
+   Bare records stay inventory-only where no existing core adapter applies. Partial
+   consumption still independently requires `snapshot.allowPartial`.
+4. `src/index.ts` must pass every adapted array to wiki, Word and PDF assemblers. Reuse
+   existing renderers and component toggles; Power Pages stays opt-in. Unsupported workflow
+   kinds, charts, canvas internals and classic `adx` portals remain inventory/unmapped.
+5. Preserve factual provenance: entity metadata is `RetrieveAsIfPublished`, but global choices
+   (9) are published-only. The approved `metadataPublicationMode: mixed` explicitly describes
+   that combination when published definitions are present. Sequential reads do not establish
+   transactional consistency or historical solution layers. Environment-variable definitions/
+   value references never resolve secrets; Power Pages web files carry MIME metadata only,
+   not binary content, and lists carry saved-query labels.
+6. Update README, sample comments, architecture map and the relevant internal reference.
+   Synthetic API/DTO/adapter validation is not a real Dataverse run or C# comparison. Both live
+   checks remain unverified on this branch; complete means supported data retrieved, not every
+   possible platform type.
+
+Current extended scope also includes workflow categories 5/0/3/2, `webresourceset` base64 JS,
+native role grants bound through entity `PrivilegeType`, environment variables 380/381,
+templates 36 with logical entity names, and app 80 membership via `_appmoduleidunique_value`,
+role association and metadata-discovered `appsetting`/`settingdefinition` relationships.
+Enhanced Power Pages discovery is dynamic but allowlisted by logical table name and
+`ObjectTypeCode`; retain the existing numeric component mapping rather than guessing codes.
+
+---
+
 ## 2. Add a new AI provider
 
 The factory pattern keeps `aiSummariser.ts` fully provider-agnostic — it depends only on the

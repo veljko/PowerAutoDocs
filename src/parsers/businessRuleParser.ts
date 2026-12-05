@@ -256,6 +256,11 @@ function parseMetadata(xmlContent: string): Omit<BusinessRuleModel, 'conditions'
   }
 }
 
+export function parseBusinessRuleConditions(xaml: string): BusinessRuleCondition[] {
+  const parsed = PARSER.parse(xaml.replace(/^\uFEFF/, ''));
+  return extractConditions(parsed?.Activity?.Workflow ?? parsed?.Workflow ?? {});
+}
+
 // -----------------------------------------------
 // Main export
 // -----------------------------------------------
@@ -290,9 +295,7 @@ export function parseBusinessRules(solutionPath: string): BusinessRuleModel[] {
       if (existsSync(xamlPath)) {
         try {
           const xamlContent = readFileSync(xamlPath, 'utf-8').replace(/^\uFEFF/, '');
-          const parsed = PARSER.parse(xamlContent);
-          const workflowNode = parsed?.Activity?.Workflow ?? parsed?.Workflow;
-          conditions = extractConditions(workflowNode ?? {});
+          conditions = parseBusinessRuleConditions(xamlContent);
         } catch {
           // XAML parse failure — emit rule with metadata only
         }

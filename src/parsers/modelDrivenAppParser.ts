@@ -16,6 +16,67 @@ const FORM_FACTOR_MAP: Record<number, ModelDrivenAppModel['formFactor']> = {
   3: 'Phone',
 };
 
+export function parseModelDrivenAppContent(app: any, publisherPrefix?: PublisherPrefixInput, fallbackName = 'UnknownApp'): ModelDrivenAppModel {
+  const uniqueName: string = app['UniqueName'] ?? fallbackName;
+
+  // Display name from LocalizedNames (prefer 1033)
+  const localizedNames: any[] = app['LocalizedNames']?.['LocalizedName'] ?? [];
+  const englishName = localizedNames.find(n => String(n['@_languagecode']) === '1033');
+  const displayName: string = (englishName ?? localizedNames[0])?.['@_description'] ?? uniqueName;
+
+  // Description
+  const descriptions: any[] = app['Descriptions']?.['Description'] ?? [];
+  const englishDesc = descriptions.find(d => String(d['@_languagecode']) === '1033');
+  const description: string = (englishDesc ?? descriptions[0])?.['@_description'] ?? '';
+
+  const isActive = String(app['statecode'] ?? '0') === '0';
+  const formFactorCode = Number(app['FormFactor'] ?? 1);
+  const formFactor = FORM_FACTOR_MAP[formFactorCode] ?? 'Unknown';
+
+  // AppModuleComponents — type 1 = entity references by schemaName
+  const components: any[] = app['AppModuleComponents']?.['AppModuleComponent'] ?? [];
+  const entityComponents = components.filter(c => String(c['@_type']) === '1' && c['@_schemaName']);
+
+  const prefixes = publisherPrefixes(publisherPrefix);
+  const customEntities: string[] = [];
+  const standardEntities: string[] = [];
+
+  for (const c of entityComponents) {
+    const schema: string = c['@_schemaName'];
+    if (matchesPublisherPrefix(schema, prefixes)) {
+      customEntities.push(schema);
+    } else {
+      standardEntities.push(schema);
+    }
+  }
+
+  customEntities.sort();
+  standardEntities.sort();
+
+  const roles: any[] = app['AppModuleRoleMaps']?.['Role'] ?? [];
+  const roleCount = roles.length;
+
+  const rawSettings: any[] = app['appsettings']?.['appsetting'] ?? [];
+  const appSettings = rawSettings
+    .map(s => ({
+      key: String(s['@_settingdefinitionid.uniquename'] ?? ''),
+      value: String(s['value'] ?? ''),
+    }))
+    .filter(s => s.key);
+
+  return {
+    uniqueName,
+    displayName,
+    description,
+    isActive,
+    formFactor,
+    customEntities,
+    standardEntities,
+    roleCount,
+    appSettings,
+  };
+}
+
 function parseAppModuleFile(filePath: string, publisherPrefix?: PublisherPrefixInput): ModelDrivenAppModel | null {
   try {
     const xml = fs.readFileSync(filePath, 'utf-8');
@@ -23,64 +84,7 @@ function parseAppModuleFile(filePath: string, publisherPrefix?: PublisherPrefixI
     const app = doc['AppModule'];
     if (!app) return null;
 
-    const uniqueName: string = app['UniqueName'] ?? path.basename(path.dirname(filePath));
-
-    // Display name from LocalizedNames (prefer 1033)
-    const localizedNames: any[] = app['LocalizedNames']?.['LocalizedName'] ?? [];
-    const englishName = localizedNames.find(n => String(n['@_languagecode']) === '1033');
-    const displayName: string = (englishName ?? localizedNames[0])?.['@_description'] ?? uniqueName;
-
-    // Description
-    const descriptions: any[] = app['Descriptions']?.['Description'] ?? [];
-    const englishDesc = descriptions.find(d => String(d['@_languagecode']) === '1033');
-    const description: string = (englishDesc ?? descriptions[0])?.['@_description'] ?? '';
-
-    const isActive = String(app['statecode'] ?? '0') === '0';
-    const formFactorCode = Number(app['FormFactor'] ?? 1);
-    const formFactor = FORM_FACTOR_MAP[formFactorCode] ?? 'Unknown';
-
-    // AppModuleComponents — type 1 = entity references by schemaName
-    const components: any[] = app['AppModuleComponents']?.['AppModuleComponent'] ?? [];
-    const entityComponents = components.filter(c => String(c['@_type']) === '1' && c['@_schemaName']);
-
-    const prefixes = publisherPrefixes(publisherPrefix);
-    const customEntities: string[] = [];
-    const standardEntities: string[] = [];
-
-    for (const c of entityComponents) {
-      const schema: string = c['@_schemaName'];
-      if (matchesPublisherPrefix(schema, prefixes)) {
-        customEntities.push(schema);
-      } else {
-        standardEntities.push(schema);
-      }
-    }
-
-    customEntities.sort();
-    standardEntities.sort();
-
-    const roles: any[] = app['AppModuleRoleMaps']?.['Role'] ?? [];
-    const roleCount = roles.length;
-
-    const rawSettings: any[] = app['appsettings']?.['appsetting'] ?? [];
-    const appSettings = rawSettings
-      .map(s => ({
-        key: String(s['@_settingdefinitionid.uniquename'] ?? ''),
-        value: String(s['value'] ?? ''),
-      }))
-      .filter(s => s.key);
-
-    return {
-      uniqueName,
-      displayName,
-      description,
-      isActive,
-      formFactor,
-      customEntities,
-      standardEntities,
-      roleCount,
-      appSettings,
-    };
+    return parseModelDrivenAppContent(app, publisherPrefix, path.basename(path.dirname(filePath)));
   } catch {
     return null;
   }

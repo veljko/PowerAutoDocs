@@ -36,8 +36,11 @@ function resolveEntity(code: number): string {
 function extractFromXsl(xslPath: string): { text: string; dynamicFields: string[] } {
   if (!fs.existsSync(xslPath)) return { text: '', dynamicFields: [] };
 
-  const raw = fs.readFileSync(xslPath, 'utf-8');
+  return extractEmailTemplateText(fs.readFileSync(xslPath, 'utf-8'));
+}
 
+/** Read source XSL, HTML or plain text without instantiating merge fields. */
+export function extractEmailTemplateText(raw: string): { text: string; dynamicFields: string[] } {
   const parts: string[] = [];
   const dynamicFields: string[] = [];
 
@@ -45,6 +48,13 @@ function extractFromXsl(xslPath: string): { text: string; dynamicFields: string[
   const allMatches = [
     ...raw.matchAll(/\[CDATA\[([\s\S]*?)\]\]|<xsl:value-of select="([^"]+)"/g)
   ];
+
+  if (!allMatches.length && !/<xsl:/i.test(raw)) {
+    return { text: raw.replace(/<\/?(p|div|li|ul|ol|br)[^>]*>/gi, '\n')
+      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+      .replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim(), dynamicFields: [] };
+  }
 
   for (const m of allMatches) {
     if (m[1] !== undefined) {
@@ -94,9 +104,7 @@ function parseTemplateEntry(entry: any, emailTemplatesDir: string): EmailTemplat
   const bodyXslPath = path.join(xslDir, 'body.xsl');
   const { text: body, dynamicFields: bodyFields } = extractFromXsl(bodyXslPath);
 
-  const allFields = [...new Set([...subjectFields, ...bodyFields])].sort();
-
-  return {
+  return buildEmailTemplateContent({
     id,
     title,
     description,
@@ -104,10 +112,14 @@ function parseTemplateEntry(entry: any, emailTemplatesDir: string): EmailTemplat
     templateTypeCode,
     subject,
     body,
-    dynamicFields: allFields,
+    dynamicFields: [...subjectFields, ...bodyFields],
     languageCode,
     isCustomizable,
-  };
+  });
+}
+
+export function buildEmailTemplateContent(content: EmailTemplateModel): EmailTemplateModel {
+  return { ...content, dynamicFields: [...new Set(content.dynamicFields)].sort() };
 }
 
 export function parseEmailTemplates(solutionRoot: string): EmailTemplateModel[] {

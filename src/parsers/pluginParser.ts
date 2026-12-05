@@ -71,6 +71,42 @@ function extractAssemblyName(pluginTypeName: string): string {
     return parts.slice(0, -1).join('.');
 }
 
+export function parsePluginStepContent(step: any): PluginStepModel {
+    const id: string = step['@_SdkMessageProcessingStepId'] ?? '';
+    const name: string = step['@_Name'] ?? '';
+    const pluginTypeName: string = (step.PluginTypeName ?? '').split(',')[0].trim();
+    const primaryEntity: string = step.PrimaryEntity ?? '';
+    const stage = STAGE_MAP[Number(step.Stage)] ?? 'PostOperation';
+    const mode = Number(step.Mode) === 1 ? 'Asynchronous' : 'Synchronous';
+    const filteringAttributes: string[] = step.FilteringAttributes
+        ? String(step.FilteringAttributes).split(',').map((s: string) => s.trim()).filter(Boolean)
+        : [];
+
+    const rawImages = step.SdkMessageProcessingStepImages?.SdkMessageProcessingStepImage ?? [];
+    const images: PluginStepImageModel[] = rawImages.map((img: any) => ({
+        id: img.SdkMessageProcessingStepImageId ?? '',
+        name: img['@_Name'] ?? img.EntityAlias ?? '',
+        imageType: IMAGE_TYPE_MAP[Number(img.ImageType)] ?? 'PreImage',
+        attributes: img.Attributes
+            ? String(img.Attributes).split(',').map((s: string) => s.trim()).filter(Boolean)
+            : [],
+    }));
+
+    return {
+        id,
+        name,
+        className: extractClassName(pluginTypeName),
+        pluginTypeName,
+        assemblyName: extractAssemblyName(pluginTypeName),
+        message: extractMessage(name),
+        primaryEntity,
+        stage,
+        mode,
+        filteringAttributes,
+        images,
+    };
+}
+
 function parseStepFile(filePath: string): PluginStepModel | null {
     try {
         const raw = fs.readFileSync(filePath, 'utf-8');
@@ -78,39 +114,7 @@ function parseStepFile(filePath: string): PluginStepModel | null {
         const step = parsed?.SdkMessageProcessingStep;
         if (!step) return null;
 
-        const id: string = step['@_SdkMessageProcessingStepId'] ?? '';
-        const name: string = step['@_Name'] ?? '';
-        const pluginTypeName: string = (step.PluginTypeName ?? '').split(',')[0].trim();
-        const primaryEntity: string = step.PrimaryEntity ?? '';
-        const stage = STAGE_MAP[Number(step.Stage)] ?? 'PostOperation';
-        const mode = Number(step.Mode) === 1 ? 'Asynchronous' : 'Synchronous';
-        const filteringAttributes: string[] = step.FilteringAttributes
-            ? String(step.FilteringAttributes).split(',').map((s: string) => s.trim()).filter(Boolean)
-            : [];
-
-        const rawImages = step.SdkMessageProcessingStepImages?.SdkMessageProcessingStepImage ?? [];
-        const images: PluginStepImageModel[] = rawImages.map((img: any) => ({
-            id: img.SdkMessageProcessingStepImageId ?? '',
-            name: img['@_Name'] ?? img.EntityAlias ?? '',
-            imageType: IMAGE_TYPE_MAP[Number(img.ImageType)] ?? 'PreImage',
-            attributes: img.Attributes
-                ? String(img.Attributes).split(',').map((s: string) => s.trim()).filter(Boolean)
-                : [],
-        }));
-
-        return {
-            id,
-            name,
-            className: extractClassName(pluginTypeName),
-            pluginTypeName,
-            assemblyName: extractAssemblyName(pluginTypeName),
-            message: extractMessage(name),
-            primaryEntity,
-            stage,
-            mode,
-            filteringAttributes,
-            images,
-        };
+        return parsePluginStepContent(step);
     } catch (err) {
         console.error(`Failed to parse step file: ${filePath}`, err);
         return null;

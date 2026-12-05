@@ -171,7 +171,7 @@ interface RawWebResourceMeta {
   fileName: string;
 }
 
-function parseDependencyXml(raw: string): string[] {
+export function parseDependencyXml(raw: string): string[] {
   if (!raw) return [];
   try {
     // DependencyXml is HTML-entity encoded inside the XML — decode first
@@ -231,6 +231,10 @@ function parseDataXml(filePath: string): RawWebResourceMeta | null {
  * For each *_data.xml file found, we parse the metadata and (for JS type-3 resources)
  * also parse the sibling source file to extract functions.
  */
+export function parseWebResourceScript(source: string): Pick<WebResourceModel, 'namespace' | 'functions'> {
+  return { namespace: detectNamespace(source), functions: extractFunctions(source) };
+}
+
 export function parseAllWebResources(unpackedPath: string): WebResourceModel[] {
   const webResourcesPath = path.join(unpackedPath, 'WebResources');
 
@@ -269,8 +273,7 @@ export function parseAllWebResources(unpackedPath: string): WebResourceModel[] {
       if (fs.existsSync(sourceFile)) {
         try {
           const src = fs.readFileSync(sourceFile, 'utf-8');
-          model.namespace = detectNamespace(src);
-          model.functions = extractFunctions(src);
+          Object.assign(model, parseWebResourceScript(src));
         } catch (err) {
           console.warn(`Could not read JS source for ${meta.name}: ${sourceFile}`, err);
         }

@@ -309,6 +309,11 @@ function extractWorkflowSteps(workflowNode: any): ClassicWorkflowStepModel[] {
   return steps;
 }
 
+export function parseClassicWorkflowSteps(xaml: string): ClassicWorkflowStepModel[] {
+  const parsed = PARSER.parse(xaml.replace(/^\uFEFF/, ''));
+  return extractWorkflowSteps(parsed?.Activity?.Workflow ?? parsed?.Workflow ?? {});
+}
+
 // -----------------------------------------------
 // Main export
 // -----------------------------------------------
@@ -349,10 +354,7 @@ export function parseClassicWorkflows(solutionPath: string): ClassicWorkflowMode
       if (existsSync(xamlPath)) {
         try {
           const xamlContent = readFileSync(xamlPath, 'utf-8').replace(/^\uFEFF/, '');
-          const parsed = PARSER.parse(xamlContent);
-          // Root: <Activity> > <mxswa:Workflow> → after namespace strip: Activity.Workflow
-          const workflowNode = parsed?.Activity?.Workflow ?? parsed?.Workflow;
-          steps = extractWorkflowSteps(workflowNode ?? {});
+          steps = parseClassicWorkflowSteps(xamlContent);
         } catch {
           // XAML parse failure — still emit workflow with metadata only
         }
