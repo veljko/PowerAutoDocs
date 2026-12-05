@@ -44,6 +44,7 @@ import { renderConnectionReferencesPage } from '../../src/renderers/connectionRe
 import { renderModelDrivenAppsIndex, renderModelDrivenAppPage } from '../../src/renderers/modelDrivenAppRenderer.js';
 import { renderPowerPagesIndex, renderPowerPagesSitePage } from '../../src/renderers/powerPagesRenderer.js';
 import { renderOverview } from '../../src/renderers/overviewRenderer.js';
+import { renderSnapshotInventory } from '../../src/renderers/snapshotInventoryRenderer.js';
 
 import {
   aBusinessRule, aClassicWorkflow, aColumn, aConnectionReference, aFlow, aForm,
@@ -134,6 +135,10 @@ const RENDERED: ReadonlyArray<readonly [string, DocNode[]]> = [
   ['renderModelDrivenAppPage',     renderModelDrivenAppPage(aModelDrivenApp())],
   ['renderPowerPagesIndex',        renderPowerPagesIndex([aPowerPagesSite()], '/PowerPages')],
   ['renderPowerPagesSitePage',     renderPowerPagesSitePage(aPowerPagesSite())],
+  ['renderSnapshotInventory', renderSnapshotInventory(aSolution({
+    snapshotProvenance: { generatedUtc: '2026-12-04T00:00:00Z', sourceSolutions: ['AcmeDemo'], complete: false, retrieveAsIfPublished: true },
+    componentInventory: [{ componentType: 300, componentTypeName: 'canvasapp', objectId: 'canvas1', name: 'Acme Canvas', isManaged: true, status: 'resolved' }],
+  }))],
   ['renderOverview',               renderOverview(
     [aSolution({ tables: [table] })], [flow], [assembly], [webResource], [classicWorkflow],
     [businessRule], [securityRole], [envVar], [aGlobalChoice()], [anEmailTemplate()],
@@ -205,7 +210,7 @@ describe('renderers never emit format strings', () => {
   it('guards every renderer that returns DocNode[]', () => {
     // Fails when a renderer is added without a RENDERED entry — an unguarded
     // renderer is exactly how this bug got in twice.
-    expect(RENDERED).toHaveLength(32);
+    expect(RENDERED).toHaveLength(33);
   });
 
   it('actually detects a violation when one is present', () => {

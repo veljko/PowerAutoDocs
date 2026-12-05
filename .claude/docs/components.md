@@ -22,7 +22,24 @@ This doc answers *what exists*. It does not cover *how the layers fit together* 
 
 ## Layer 01 — Input sources
 
-All input is an unpacked Power Platform solution folder, produced by `pac CLI` before the tool runs. `src/index.ts:60` pre-flight-checks for `Other/Solution.xml` and refuses to run without it — note the capitalisation, it is load-bearing on Linux ADO agents.
+Input is either unpacked Power Platform solution folders produced by `pac CLI`, or a local Dataverse resolved snapshot captured by `powerautodocs-index`. XML mode pre-flight-checks for `Other/Solution.xml` — the capitalisation is load-bearing on Linux ADO agents. Snapshot mode selects the separate DTO → IR adapter and never requires an unpacked XML folder.
+
+### ✅ Built — Dataverse capture/snapshot path
+
+| Capability | Source | Scope and verification boundary |
+|------------|--------|---------------------------------|
+| Read-only capture CLI | `src/dataverse/indexCli.ts`, `transport.ts` | Additional `powerautodocs-index` bin; native `fetch`, external bearer token, no interactive login or new dependency |
+| Component union index | `src/dataverse/exporter.ts` | Original C# merger-compatible index, deduplicated by type/GUID, eligible full-root subcomponent expansion |
+| Metadata resolution | `src/dataverse/metadataRepository.ts` | Targeted `RetrieveEntity` plus cached environment-wide `RetrieveAllEntities` for attribute/relationship GUID resolution (potentially large payload); both use `RetrieveAsIfPublished=true`. Effective definitions, **not solution-layer reconstruction** |
+| Resolved snapshot DTOs/writer | `src/dataverse/contracts.ts`, `snapshotWriter.ts` | Schema-version-1 manifest/index/entity artifacts and numeric `components/<componentType>/<objectId>.json` records; diagnostics and strict/partial capture. Sequential live reads are not server-transactional or point-in-time consistent |
+| Offline input adapter | `src/parsers/snapshotParser.ts`, `src/index.ts` | Validates declared artifacts and identity/path containment; emits existing IR. `snapshot.path` is config-dir-relative; mutually exclusive with explicit nonempty XML solutions |
+| Snapshot provenance/inventory | `src/ir/solution.ts`, `src/renderers/snapshotInventoryRenderer.ts` | Additive IR fields; semantic `DocNode[]` wired into wiki, Word and PDF assemblers |
+
+These entries are **implemented in the current working tree**, not a release announcement or proof of live parity. Live Dataverse/XML parity is **not yet verified**. Detailed snapshot adapters cover tables, columns, relationships, forms, views and connection references. Twelve record maps capture roles, views, workflows, charts, forms, web resources, sitemaps, apps, plugin assemblies/steps, canvas-app metadata and connection references; all other captured records remain inventory, not complete behavioral documentation. Inventory retains `resolved` (captured), `unmapped` and `failed` states. A complete capture does not imply every type has a detailed adapter; an incomplete capture does not imply missing components are absent.
+
+Connection-reference capture retains the original C# mapping `10142`; public solution-component choice documentation does not establish that value as stable, and live compatibility remains unverified. Index IDs/types are preserved, not rewritten. Connector types `371`/`372` are not connection references and must not be blindly remapped; the adapter identifies connection references by resolved `componentTypeName: 'connectionreference'`, retains matching numeric index identity and validates the embedded primary key when present. The evidence does not establish an environment-specific ObjectTypeCode either.
+
+The snapshot is one deduplicated union with capture time, source solutions, completeness and unpublished-metadata provenance. It is **not** the planned IR artifact store/change detector. Canvas-app metadata inventory does not implement Canvas App Source parsing.
 
 ### ✅ Built
 
@@ -74,6 +91,7 @@ Scheduled (recurrence-triggered) flows are **already parsed** as a `FlowTriggerT
 
 | Parser | File | Entry point | IR output | Notes |
 |--------|------|-------------|-----------|-------|
+| Snapshot DTO adapter | `snapshotParser.ts` | `loadSnapshot()`, `parseSnapshot()` | `SolutionModel` + connection references | Alternative input; tables/columns/relationships/forms/views/connection refs detailed, remaining records inventory |
 | Solution Manifest | `solutionManifestParser.ts` | `parseSolutionManifest()` | `SolutionModel` | Reads `Other/Solution.xml`. Runs for every solution |
 | Per-solution orchestrator | `solutionParser.ts` | `parseSolution()` | `TableModel[]` | **Not a leaf parser.** Walks `Entities/`, delegates to `tableParser`, applies column filters, wires in views/forms/relationships per the `components` toggles (`solutionParser.ts:60-70`) |
 | Entity / Table | `tableParser.ts` | `parseEntityXml()` | `TableModel` + `ColumnModel` | `isCustom` detection, lookup targets |
@@ -108,7 +126,7 @@ PCF, Business Process Flow, Duplicate Detection Rule, SLA, Dashboard, Column Sec
 
 | Interface(s) | File | Status |
 |--------------|------|--------|
-| `SolutionModel`, `PublisherModel` | `ir/solution.ts` | ✅ Built |
+| `SolutionModel`, `PublisherModel`, `ComponentInventoryModel`, `SnapshotProvenanceModel` | `ir/solution.ts` | ✅ Built — snapshot fields additive; DTOs stay separate in `dataverse/contracts.ts` |
 | `TableModel`, `ColumnModel`, `ColumnType` | `ir/table.ts` | ✅ Built |
 | `FormModel`, `FormTabModel`, `FormSectionModel` | `ir/form.ts` | ✅ Built |
 | `ViewModel`, `ViewFilterCondition` | `ir/view.ts` | ✅ Built |
@@ -204,6 +222,7 @@ Renderers consume IR and emit `DocNode[]`. **The builder helpers (`h`, `p`, `pt`
 | Renderer file | Exports (via `renderers/index.ts`) | Status |
 |---------------|------------------------------------|--------|
 | `overviewRenderer.ts` | `renderOverview`, `writeOverviewMarkdown` | ✅ Built |
+| `snapshotInventoryRenderer.ts` | `renderSnapshotInventory` | ✅ Built — provenance + captured/unmapped/retrieval-failed inventory; wired into all three assemblers |
 | `tableRenderer.ts` | `renderTableIndex`, `renderTableColumns`, `renderTableViews`, `renderTableForms`, `renderTableRelationships`, `renderTableBusinessRules`, `renderSingleBusinessRule`, `renderTableUsedByFlows`, `renderTableMarkdown`, `writeTableMarkdown` | ✅ Built |
 | `flowRenderer.ts` | `renderFlowSummary`, `renderSingleFlow`, `renderFlowMarkdown`, `writeFlowMarkdown` | ✅ Built |
 | `classicWorkflowRenderer.ts` | `renderClassicWorkflow`, `renderClassicWorkflowsOverview` | ✅ Built |
@@ -240,6 +259,8 @@ So `MarkdownSerializer` has 7 importers, not one: `wikiAssembler.ts` plus all si
 | `DocxSerializer.ts` | `DocNode[]` → docx `Paragraph`/`Table` elements | ✅ Built |
 | `PdfSerializer.ts` | `DocNode[]` → `pdfmake` content (standard 14 fonts) | ✅ Built — **deprecated, planned removal** (Lewis, 2026-07-17) |
 | `index.ts` | Barrel — **omits `PdfSerializer`** (exports `nodes`, `MarkdownSerializer`, `DocxSerializer` only). Import `./PdfSerializer.js` directly | ✅ Built |
+
+**Snapshot inventory uses the same serializer boundary.** Pipes and newlines in Markdown table headers/cells are escaped by `MarkdownSerializer`, not preformatted by the inventory renderer. Word and PDF retain semantic cell content.
 
 **Mermaid nodes carry raw DSL, never a fence.** `mermaidGenerator.ts:149` and `erdGenerator.ts:107` both `return lines.join('\n')` unfenced; `MermaidNode.code` is typed as raw Mermaid DSL. Each serializer wraps it its own way — `MarkdownSerializer` emits the ADO `:::mermaid` fence, `DocxSerializer` renders to PNG, `PdfSerializer` returns `null` (`PdfSerializer.ts:343-345`). Baking the fence into a generator double-fences the wiki output; that exact bug shipped once and was fixed in commit `a7c803d`. The general rule: **DocNodes carry semantic content only; all format syntax belongs in a serializer.**
 

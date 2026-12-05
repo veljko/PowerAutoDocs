@@ -98,6 +98,15 @@ describe('table serialisation', () => {
     expect(out.split('\n')[2]).toBe('| x |');
   });
 
+  it('escapes pipes and line breaks in headers and cells without changing semantic nodes', () => {
+    const nodes = [table(['A|B'], [[ct('first\r\nsecond | third')]])];
+    const output = serialize(nodes);
+    expect(output).toContain('A\\|B');
+    expect(output).toContain('first<br>second \\| third');
+    expect(output.split('\n')).toHaveLength(4);
+    expect(nodes[0].rows[0][0]).toEqual(ct('first\r\nsecond | third'));
+  });
+
   it('renders multi-inline cells', () => {
     const out = serialize([table(['Col'], [[cell(b('Yes'), t(' — '), c('flag'))]])]);
     expect(out.split('\n')[2]).toBe('| **Yes** — `flag` |');

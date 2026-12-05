@@ -6,6 +6,22 @@ export interface PublisherModel {
   prefix: string;
 }
 
+export interface ComponentInventoryModel {
+  componentType: number;
+  componentTypeName: string;
+  objectId: string;
+  name: string | null;
+  isManaged: boolean | null;
+  status: 'resolved' | 'unmapped' | 'failed';
+}
+
+export interface SnapshotProvenanceModel {
+  generatedUtc: string;
+  sourceSolutions: string[];
+  complete: boolean;
+  retrieveAsIfPublished: boolean;
+}
+
 export interface SolutionModel {
   uniqueName: string;
   displayName: string;
@@ -13,4 +29,6 @@ export interface SolutionModel {
   isManaged: boolean;
   publisher: PublisherModel;
   tables: TableModel[];
+  componentInventory?: ComponentInventoryModel[];
+  snapshotProvenance?: SnapshotProvenanceModel;
 }

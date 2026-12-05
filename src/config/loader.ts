@@ -229,6 +229,21 @@ export function loadConfig(configDir: string = process.cwd()): DocGenConfig {
   // flags, which would then rewrite the exported defaults for the whole process.
   const merged = deepMerge(structuredClone(CONFIG_DEFAULTS), parsed as Partial<DocGenConfig>);
 
+  const input = parsed as Record<string, unknown>;
+  if ('snapshot' in input) {
+    const snapshot = input.snapshot;
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) ||
+        typeof (snapshot as Record<string, unknown>).path !== 'string' ||
+        !(snapshot as { path: string }).path.trim() ||
+        ('allowPartial' in snapshot && typeof (snapshot as Record<string, unknown>).allowPartial !== 'boolean')) {
+      throw new Error('snapshot must contain a nonempty path and an optional boolean allowPartial.');
+    }
+    if ('solutions' in input && (!Array.isArray(input.solutions) || input.solutions.length > 0)) {
+      throw new Error('snapshot and explicitly configured nonempty solutions cannot be mixed.');
+    }
+    merged.solutions = [];
+  }
+
   // Validate each solution entry has a publisherPrefix
   for (const sol of merged.solutions) {
     if (!sol.publisherPrefix) {

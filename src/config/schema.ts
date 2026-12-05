@@ -202,6 +202,8 @@ export interface WordTemplateStyles {
 
 export interface DocGenConfig {
   solutions: SolutionEntry[];
+  /** Offline schema-version-1 snapshot folder or manifest file, relative to config directory. Mutually exclusive with explicit nonempty solutions. */
+  snapshot?: { path: string; allowPartial?: boolean };
 
   output: {
     /** Directory to write generated markdown files */

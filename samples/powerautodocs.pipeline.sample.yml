@@ -100,6 +100,20 @@ steps:
       WIKI_PAT: $(WIKI_PAT)
 
   # ---------------------------------------------------------------------------
+  # Optional: capture live Dataverse before generating documentation.
+  # Acquire a fresh environment-scoped bearer token outside this package and
+  # map it from a secret pipeline variable. For longer captures supply a token
+  # with sufficient remaining lifetime; expired tokens fail clearly.
+  # Use snapshot.path: ./resolved-definitions in the config and REMOVE solutions.
+  # Do not commit these artifacts, or include them in the cache-commit step.
+  # --package is explicit because the npm package now contains two CLI bins.
+  # - script: |
+  #     npx --package=powerautodocs@$(POWERAUTODOCS_VERSION) powerautodocs-index --url "$(DATAVERSE_URL)" --solutions SolA SolB --out "$(DOC_GEN_CONFIG_DIR)/solution-components.json" --resolved-out "$(DOC_GEN_CONFIG_DIR)/resolved-definitions"
+  #   displayName: Capture Dataverse definitions
+  #   workingDirectory: $(Build.SourcesDirectory)
+  #   env:
+  #     DATAVERSE_ACCESS_TOKEN: $(DATAVERSE_ACCESS_TOKEN)
+  #
   # 3. Run powerautodocs
   # Output (wiki, Word, or both) is controlled by output.wiki / output.word
   # in doc-gen.config.yml. Override at runtime with --wiki or --word flags.

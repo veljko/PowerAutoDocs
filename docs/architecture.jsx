@@ -13,8 +13,9 @@ const layers = [
     label: "01 / INPUT LAYER",
     color: "#2563eb",
     bg: "#eff6ff",
-    description: "What we consume from the Git repo",
+    description: "Git solution artifacts or a read-only Dataverse resolved snapshot",
     components: [
+      { name: "Live Dataverse Capture / Resolved Snapshot", icon: "📸", detail: "Alternative input: powerautodocs-index captures a deduplicated union of selected solutions' effective environment definitions into local schema-version-1 artifacts. Metadata includes unpublished customizations via RetrieveAsIfPublished. No solution-layer reconstruction; live Dataverse/XML parity is not yet verified. Existing XML input remains unchanged.", tags: ["Read-only", "Snapshot", "Live parity unverified"], done: true, moscow: "M" },
       { name: "Solution ZIPs", icon: "📦", detail: "The exported solution package, unpacked into readable source before the pipeline runs. It holds every component folder, the solution manifest and the relationship definitions.", tags: ["XML", "pac CLI"], done: true, moscow: "M" },
       { name: "Flat XML Exports", icon: "🗂️", detail: "Individual definition files for each component. Tables, forms, views, saved queries and relationships are all read from this structured source.", tags: ["XML", "Structured"], done: true, moscow: "M" },
       { name: "Power Automate Flows", icon: "🔄", detail: "Flow definitions exported with the solution. Triggers, actions and nested logic such as loops, scopes and switches are captured with their structure intact.", tags: ["JSON"], done: true, moscow: "S" },
@@ -50,8 +51,9 @@ const layers = [
     label: "02 / PARSER LAYER",
     color: "#7c3aed",
     bg: "#f5f3ff",
-    description: "Typed extractors - one per source type, all emit IR objects",
+    description: "Typed XML extractors or snapshot DTO adapter - all emit existing IR",
     components: [
+      { name: "Snapshot DTO → IR Adapter", icon: "📸", detail: "Loads manifest-declared artifacts, validates identity/schema and local path containment, then adapts tables, columns, relationships, forms, views and connection references into existing IR. Other indexed records retain inventory status, not invented behavioral detail. Incomplete captures require snapshot.allowPartial; malformed artifacts are still rejected.", tags: ["parsers/snapshotParser.ts", "dataverse/contracts.ts"], done: true, moscow: "M" },
       { name: "Solution Manifest Parser", icon: "🔍", detail: "Establishes each solution's identity: name, version, publisher and whether it is managed. Runs for every solution in scope, whatever its role.", tags: ["Core"], done: true, moscow: "M" },
       { name: "Entity / Table Parser", icon: "🗃️", detail: "Captures each table's schema: columns, data types, required fields, size limits and lookup targets, distinguishing custom columns and filtering out base currency fields.", tags: ["Core"], done: true, moscow: "M" },
       { name: "View Parser", icon: "👁️", detail: "Breaks down each view into its type, columns and filter conditions, including filters that reach across related tables through nested joins.", tags: ["Core"], done: true, moscow: "M" },
@@ -92,6 +94,7 @@ const layers = [
     bg: "#faf5ff",
     description: "Intermediate Representation - domain-split TypeScript interfaces, single source of truth",
     components: [
+      { name: "Snapshot Provenance + Component Inventory", icon: "📸", detail: "Additive SolutionModel fields preserve capture time, source solutions, completeness and unpublished-metadata mode. Inventory distinguishes resolved (captured), unmapped and failed. A captured record is not a complete behavioral adapter. Multi-solution input stays one deduplicated union, not fabricated per-solution layer history; shared capture DTOs remain separate from IR.", tags: ["ir/solution.ts", "dataverse/contracts.ts"], done: true, moscow: "M" },
       { name: "SolutionModel", icon: "🏗️", detail: "The top-level record for a solution: its publisher, version, managed state and customization prefix, with tables attached once parsing completes.", tags: ["ir/solution.ts"], done: true, moscow: "M" },
       { name: "TableModel + ColumnModel", icon: "📊", detail: "Captures tables with their columns and column types, custom versus standard flags, and nested relationships, forms and views.", tags: ["ir/table.ts"], done: true, moscow: "M" },
       { name: "FormModel + ViewModel", icon: "🖼️", detail: "Describes forms down to tabs, sections and fields, and views with typed filter conditions, nested joins, and default and quick-find markers.", tags: ["ir/form.ts", "ir/view.ts"], done: true, moscow: "M" },
@@ -149,6 +152,7 @@ const layers = [
     bg: "#fff1f2",
     description: "Pluggable renderers - swap or combine without touching parsers or IR",
     components: [
+      { name: "Snapshot Provenance / Inventory Renderer", icon: "📸", detail: "Semantic DocNode output wired into wiki, Word and PDF assemblers: effective-definition provenance, incomplete-capture warning and captured/unmapped/retrieval-failed inventory. Markdown table pipe/newline escaping stays at the serializer boundary. Does not fabricate behavior for records without detailed adapters.", tags: ["renderers/snapshotInventoryRenderer.ts", "All assemblers"], done: true, moscow: "M" },
       { name: "Markdown Renderer", icon: "✍️", detail: "The primary output path. Translates the format-neutral document model into Azure DevOps Wiki markdown, encoding internal links so cross-references between pages resolve correctly.", tags: ["Primary"], done: true, moscow: "M" },
       { name: "ADO Wiki Publisher", icon: "🌐", detail: "Pushes generated pages into an Azure DevOps wiki through its REST API, building the page hierarchy top down and validating credentials before publishing. Publish order keeps the sidebar alphabetical.", tags: ["ADO"], done: true, moscow: "S" },
       { name: "Word Renderer", icon: "📄", detail: "Builds a Word document from the same content that drives the wiki, complete with a table of contents, page numbering and diagrams embedded as images cached between runs.", tags: ["Optional"], done: true, moscow: "C" },
@@ -165,6 +169,8 @@ const layers = [
     bg: "#ecfeff",
     description: "Azure DevOps YAML + npm package - reusable across all client projects",
     components: [
+      { name: "powerautodocs-index TypeScript Exporter", icon: "📸", detail: "Additional npm bin using native fetch and an externally acquired bearer token; no interactive login or new dependency. Flags: --url, --solutions name name, --out (solution-components.json), --resolved-out (resolved-definitions), --index-only, --allow-partial, --token-env (DATAVERSE_ACCESS_TOKEN), --help. Index retains the original C# merger contract. Twelve record retrieval maps do not imply twelve complete behavioral documentation adapters.", tags: ["dataverse/indexCli.ts", "Read-only", "External bearer"], done: true, moscow: "M" },
+      { name: "Snapshot Input Configuration", icon: "⚙️", detail: "snapshot: { path, allowPartial?: boolean } selects local resolved definitions instead of XML solutions. Path is relative to configDir; explicit nonempty solutions and snapshot are mutually exclusive. Partial capture and partial consumption are separate opt-ins. Omit snapshot to retain XML behavior. Real captures contain private definitions and must not be printed, committed or published from this repository.", tags: ["config/schema.ts", "config/loader.ts"], done: true, moscow: "M" },
       { name: "ADO Pipeline YAML", icon: "🏭", detail: "Ready-made Azure DevOps pipeline definition that runs the documentation tool on demand, with credentials injected from secret variables at runtime. Proven end-to-end against live solutions.", tags: ["ADO YAML"], done: true, moscow: "S" },
       { name: "doc-gen.config.yml", icon: "⚙️", detail: "Per-project configuration covering multiple solutions, output formats, component selection and wiki destination. Credentials never live in the file: they are supplied at runtime, and inline guidance walks users through setup.", tags: ["Config"], done: true, moscow: "M" },
       { name: "npm Package (powerautodocs)", icon: "📦", detail: "Distributed through the public npm registry, so client pipelines fetch the maintained tool on demand with nothing to install or host. A rename onto a clean package removed earlier client data exposure risk.", tags: ["npm"], done: true, moscow: "M" },
@@ -179,6 +185,7 @@ const layers = [
 ];
 
 const pages = [
+  { emoji: "📸", name: "Dataverse Snapshot / Component Inventory", desc: "Snapshot-mode provenance plus captured, unmapped and retrieval-failed records. Detailed adapters cover tables/columns/relationships/forms/views/connection refs only; remaining records are inventory. Available in wiki, Word and PDF. Live parity remains unverified.", done: true, moscow: "M" },
   { emoji: "🏠", name: "Solution Overview", desc: "Publisher, version, managed/unmanaged, component counts per solution, solutions table", done: true, moscow: "M" },
   { emoji: "🗺️", name: "ER Diagram", desc: "Auto-generated Mermaid erDiagram on the Data Model summary page. Custom entities only (publisher prefix filtered). Configurable exclusions via erd.excludeEntities and erd.excludeRelationships.", done: true, moscow: "S" },
   { emoji: "📋", name: "Table Pages", desc: "Index page + subpages: Columns, Views, Forms, Relationships, Business Rules (always emitted, shows empty state if none)", done: true, moscow: "M" },
@@ -213,6 +220,9 @@ const pages = [
 ];
 
 const decisions = [
+  { q: "Live Dataverse input?", a: "Read-only capture → versioned DTOs → existing IR", reason: "The TypeScript powerautodocs-index bin uses native fetch with external bearer acquisition, no interactive login and no new dependency. Its component index preserves original IDs/types and stays compatible with the original C# merger. Connection-reference capture retains that merger's 10142 map, but public solution-component choice documentation does not establish it as a stable connection-reference type; live compatibility remains unverified. Connector types 371/372 are not connection references and are never blindly remapped. The adapter identifies connection references by resolved componentTypeName of connectionreference, retains matching numeric index identity and validates the embedded primary key when present. The evidence establishes neither a stable numeric code nor an environment-specific ObjectTypeCode. Shared DTOs in src/dataverse/contracts.ts decouple capture from documentation. Targeted RetrieveEntity is complemented by cached environment-wide RetrieveAllEntities for attribute/relationship metadata-ID resolution; the public Web API does not expose SDK RetrieveAttribute/RetrieveRelationship functions. This fallback can produce a large payload even for a small selected solution. Both paths use RetrieveAsIfPublished to include unpublished metadata, so a selected-solution union describes effective environment definitions, not reconstructed solution layers. Live reads are sequential, not server-transactional or guaranteed point-in-time consistent; definitions may change during capture. Record JSON uses numeric components/<componentType>/<objectId>.json folders. Detailed adapters cover tables, columns, relationships, forms, views and connection references; the twelve record retrieval maps are capture scope, not complete behavior coverage. All remaining records retain inventory resolution status and provenance. Strict export rejects retrieval failures; --allow-partial permits an incomplete manifest, and snapshot.allowPartial independently permits its consumption. Live Dataverse/XML parity has not yet been verified." },
+  { q: "Snapshot versus XML config?", a: "Alternative input, unchanged six-layer pipeline", reason: "snapshot: { path, allowPartial?: boolean } is mutually exclusive with explicit nonempty XML solutions. The snapshot path resolves relative to configDir, while legacy XML solution paths keep their cwd behavior. The adapter validates manifest-declared artifacts and emits additive inventory/provenance IR fields; existing renderers consume the same table/form/view/connection-reference models. A dedicated snapshot inventory renderer emits DocNode[] to every assembler. Pipes/newlines are escaped by MarkdownSerializer, not baked into semantic nodes. Capture artifacts can contain private payloads: never print, commit or publish real captures from this repository. The planned IR artifact store remains a separate capability." },
+  { q: "Dependency refresh for capture?", a: "Existing compatible updates; release version unchanged", reason: "The exporter needs no new dependency. Existing production dependencies were refreshed within compatible major ranges, alongside test-only adm-zip and Vitest updates. Exact versions belong in package.json and package-lock.json, not this architecture map. This implementation does not bump the package version or imply that a release has been published." },
   { q: "Language / Runtime?", a: "TypeScript / Node.js", reason: "Typed IR interfaces catch errors at compile time. Pure TypeScript string builders mean no templating engine dependency. NodeNext module resolution for ESM compatibility. tsx for fast local iteration without a build step." },
   { q: "Core architecture?", a: "IR-based pipeline", reason: "Parsers only produce IR. Renderers only consume IR. Neither knows about the other. This separation means output formats (markdown, Word, Confluence) can be swapped or added without touching any parser. The IR is the contract between the two halves of the system." },
   { q: "How reusable across clients?", a: "npm package + ADO pipeline template", reason: "powerautodocs published to npmjs.com - clients run npx powerautodocs@latest with no local install. Client projects only need doc-gen.config.yml and a pipeline YAML. GitHub Actions workflow auto-publishes to npm on each GitHub Release, removing manual publish steps." },
@@ -252,6 +262,16 @@ const decisions = [
 // status and phase assignment there as the source of truth; this list is kept
 // in sync with it (issue numbers noted per item for traceability).
 const progress = [
+  {
+    phase: "Input Extension / Dataverse Exporter & Snapshot", color: "#2563eb", status: "IN PROGRESS",
+    items: [
+      { label: "TypeScript read-only capture bin + original C# merger-compatible index", done: true },
+      { label: "Resolved snapshot DTOs, unpublished-inclusive metadata, strict/partial capture", done: true },
+      { label: "Snapshot config + DTO-to-IR adapter for tables/forms/views/connection refs", done: true },
+      { label: "Provenance/inventory across all assemblers + Markdown serializer escaping", done: true },
+      { label: "Live Dataverse/XML parity verification (not yet verified)", done: false },
+    ]
+  },
   {
     phase: "Phase 1 / Core Pipeline & Data Model", color: "#2563eb", status: "COMPLETE",
     items: [
@@ -372,6 +392,7 @@ import { useEffect, useRef, useState as useStateReact } from "react";
 const wikiTree = [
   { indent: 0, kind: "folder", name: "[Solution Name]", done: true },
   { indent: 1, kind: "page", name: "Overview", done: true },
+  { indent: 1, kind: "page", name: "Dataverse Snapshot", done: true, note: "snapshot mode only: provenance + component inventory" },
   { indent: 1, kind: "folder", name: "Data Model", done: true },
   { indent: 2, kind: "page", name: "Entity Relationship Diagram", done: true, note: "on Data Model page" },
   { indent: 2, kind: "page", name: "Virtual Tables", done: false },
@@ -576,7 +597,7 @@ function FlowDiagram({ activeLayer, onSelect }) {
   return (
     <div className="flow-wrap reveal">
       <svg className="flow" viewBox="0 24 1092 108" role="group"
-        aria-label="Pipeline flow: solution XML from the Git repo passes through input, parser, IR, enrichment, output and pipeline layers, and ships to the ADO wiki and Word document">
+        aria-label="Pipeline flow: Git solution XML or a read-only Dataverse resolved snapshot passes through input, parser, IR, enrichment, output and pipeline layers, and ships to the ADO wiki and Word document">
         {/* spine + branches */}
         <path d={mainPath} className="flow-line" />
         <path d={wikiPath} className="flow-line" />
@@ -599,8 +620,8 @@ function FlowDiagram({ activeLayer, onSelect }) {
         {/* source node */}
         <g className="flow-node">
           <rect x="14" y={Y + 5} width="88" height="34" rx="2" />
-          <text x="58" y={Y + 20} className="flow-name">GIT REPO</text>
-          <text x="58" y={Y + 32} className="flow-cap">solution XML</text>
+          <text x="58" y={Y + 20} className="flow-name">INPUT</text>
+          <text x="58" y={Y + 32} className="flow-cap">XML / snapshot</text>
         </g>
 
         {/* stage boxes */}
@@ -1048,11 +1069,14 @@ export default function App() {
               <div>
                 <h1 className="mast-title">Automated <em>as-built</em> documentation for Power Platform</h1>
                 <p className="mast-desc">
-                  A reusable pipeline that reads Power Platform solution artifacts directly from Git and produces
-                  structured, cross-linked wiki documentation in Azure DevOps, including Mermaid flow diagrams,
+                  A reusable pipeline that reads Power Platform solution artifacts from Git or an offline resolved
+                  snapshot captured read-only from Dataverse, and produces structured, cross-linked wiki documentation
+                  in Azure DevOps, including Mermaid flow diagrams,
                   nested action trees, business rules, plugin registrations, web resource indexes, security role
                   matrices, environment variables, global choices, email templates, model-driven apps and
-                  auto-generated ER diagrams. Published as <strong>powerautodocs</strong> on npm.
+                  auto-generated ER diagrams. Snapshot detail currently covers tables, columns, relationships,
+                  forms, views and connection references; other captured records remain inventory, not complete
+                  behavior. Live Dataverse/XML parity is not yet verified. Published as <strong>powerautodocs</strong> on npm.
                 </p>
               </div>
               <aside className="tblock">
@@ -1239,7 +1263,9 @@ export default function App() {
                   AI enrichment and Word (.docx) output are both shipped and current. PDF output also shipped, but is planned for deprecation
                   (Lewis, 2026-07-17) - see the "PDF output - deprecation planned?" decision on the Decisions tab.
                   Phase 5 adds Dataverse governance/admin-configuration components (BPF, column security, routing rules, SLAs,
-                  masking rules, settings); Phase 6 adds automation, Copilot and integration surfaces (scheduled flow metadata,
+                  masking rules, settings). The Dataverse input extension is implemented in the current code,
+                  with live parity verification still pending; it does not reconstruct solution layers or complete
+                  the remaining behavioral adapters. Phase 6 adds automation, Copilot and integration surfaces (scheduled flow metadata,
                   Copilot Studio agents, virtual tables, custom connectors, plugin source linking, service endpoints).
                 </div>
               </div>

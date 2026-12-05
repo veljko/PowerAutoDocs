@@ -16,3 +16,4 @@ export { parseEmailTemplates } from './emailTemplateParser.js';
 export { parseConnectionReferences } from './connectionReferenceParser.js';
 export { parseModelDrivenApps } from './modelDrivenAppParser.js';
 export { parsePowerPages } from './powerPagesParser.js';
+export { loadSnapshot, parseSnapshot } from './snapshotParser.js';

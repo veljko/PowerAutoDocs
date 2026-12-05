@@ -3,7 +3,7 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { loadConfig } from './config/index.js';
 import {
-  parseSolution, parseSolutionManifest,
+  parseSolution, parseSolutionManifest, loadSnapshot, parseSnapshot,
   parseAllFlows, parseClassicWorkflows, parseBusinessRules,
   parseAllPlugins, parseAllWebResources,
   parseSecurityRoles, parseEnvironmentVariables, parseConnectionReferences,
@@ -136,8 +136,38 @@ export async function main(configDir?: string): Promise<void> {
   const allConnectionReferences: ConnectionReferenceModel[] = [];
   const allPowerPages: PowerPagesModel[] = [];
 
-  // ---- Process each solution ----
-  for (const solutionEntry of config.solutions) {
+  // Snapshot metadata is a deduplicated union, not per-solution layering.
+  if (config.snapshot) {
+    logHeader(`Processing snapshot: ${config.snapshot.path}`);
+    try {
+      const warning = (reason: string): void => {
+        log('warn', reason);
+        summary.parseWarnings.push({ solution: 'Snapshot', component: 'Snapshot', reason });
+      };
+      const snapshot = loadSnapshot(path.resolve(configDir ?? process.env.DOC_GEN_CONFIG_DIR ?? process.cwd(), config.snapshot.path), config.snapshot.allowPartial, warning);
+      const parsed = parseSnapshot(snapshot, config, warning);
+      mergedSolution = parsed.solution;
+      if (parsed.sourceSolutions.length === 1) {
+        allSolutions.push(parsed.solution);
+      } else {
+        // Preserve every publisher for ERD filtering without inventing table membership.
+        allSolutions.push(...parsed.sourceSolutions.map(source => ({ ...source, tables: [] })));
+      }
+      allConnectionReferences.push(...parsed.connectionReferences);
+      log('success', `Tables: ${parsed.solution.tables.length} entities`);
+      if (config.components.tables) {
+        for (const table of parsed.solution.tables) writeTableMarkdown(table, `${outputPath}/tables`, config);
+      }
+      summary.solutionsProcessed++;
+    } catch (err) {
+      const reason = (err as Error).message;
+      log('error', `Snapshot input failed — ${reason}`);
+      summary.solutionsSkipped.push({ name: 'Snapshot', reason });
+    }
+  }
+
+  // ---- Process each XML solution (unchanged when no snapshot is selected) ----
+  for (const solutionEntry of config.snapshot ? [] : config.solutions) {
     const { path: unpackedPath, publisherPrefix } = solutionEntry;
     const solutionLabel = solutionEntry.displayName ?? unpackedPath;
 
@@ -307,7 +337,7 @@ export async function main(configDir?: string): Promise<void> {
   // last silently overwritten. Same "assemble once at the end" shape the
   // wiki/Word/PDF outputs already use below.
   if (allSolutions.length > 0) {
-    writeOverviewMarkdown(allSolutions, outputPath);
+    writeOverviewMarkdown(allSolutions, outputPath, mergedSolution ?? undefined);
   }
   if (config.components.flows) {
     writeFlowMarkdown(allFlows, outputPath);

@@ -155,10 +155,93 @@ PowerAutoDocs can be run locally or triggered automatically via an Azure DevOps 
 
 ---
 
+## Live Dataverse capture and offline documentation
+
+The package also includes **`powerautodocs-index`**, a read-only TypeScript port of
+SolutionIndexExporter. Capture component membership and effective metadata directly from
+Dataverse, then generate documentation from the saved snapshot without a live connection.
+The existing PAC-unpacked XML workflow is unchanged.
+
+### Capture
+
+Acquire a Dataverse bearer token outside this package and inject it as
+`DATAVERSE_ACCESS_TOKEN`. The token must target the environment URL; its user/application
+must have permission to read solution components, metadata and the selected component tables.
+No login prompt, client secret, token acquisition or solution mutation is performed by the
+exporter. Never pass the token on the command line or commit it to configuration.
+
+```powershell
+# Replace <pinned-version> with a published version that includes the exporter.
+npx --package="powerautodocs@<pinned-version>" powerautodocs-index --url https://org.crm.dynamics.com --solutions SolA SolB --out .\solution-components.json --resolved-out .\resolved-definitions
+
+# Local development, before publication:
+npx tsx src\dataverse\indexCli.ts --url https://org.crm.dynamics.com --solutions SolA SolB
+```
+
+`--out` defaults to `solution-components.json`; `--resolved-out` defaults to
+`resolved-definitions`. Use `--index-only` to skip resolved definitions, `--token-env NAME`
+to select another token environment variable, or `--help` for usage. All requested solutions
+must exist. Retrieval errors fail the capture unless `--allow-partial` is explicitly selected;
+partial snapshots carry diagnostics and a completeness flag.
+
+The legacy component index remains consumable by the C# SolutionBuilderFromIndex tool.
+Resolved snapshots contain a versioned manifest, the index, `entities/<logicalName>.json`,
+`components/<componentType>/<objectId>.json` (numeric component-type folders) and a
+`schema-summary.md`. Attribute/relationship GUID lookup uses cached environment-wide
+`RetrieveAllEntities` metadata to preserve unpublished semantics; this can be a large payload.
+They capture a **deduplicated union of effective environment definitions**,
+including managed components and unpublished metadata (`RetrieveAsIfPublished`), not each
+solution's historical layers or a deployable solution export. The service is not frozen during
+capture; avoid modifying/publishing customizations while it runs.
+
+Tables selected with include-all behavior expand their columns, relationships, forms, views
+and charts. Indexing excludes `createdby`, `modifiedby`, `statecode`, `statuscode`, `ownerid`,
+`owningbusinessunit`, `owninguser`, `owningteam` and Owner-type attributes. Documentation
+filters do not alter the exported index.
+
+### Document the snapshot
+
+Use this input **instead of** a `solutions` list in `doc-gen.config.yml`:
+
+```yaml
+snapshot:
+  path: ./resolved-definitions  # Relative to the folder containing this config
+  allowPartial: false          # Reject incomplete captures by default
+output:
+  path: ./output
+  word: true
+  wiki: false
+  wordDiagrams: false
+aiEnrichment:
+  enabled: false
+```
+
+Then run `powerautodocs` normally. Snapshot input supports detailed tables, columns,
+relationships, forms, views and connection references. Roles, workflows/flows, charts,
+web resources, sitemaps, apps, plugins, canvas apps and unmapped types remain an **inventory**:
+a captured record is not a full privilege matrix, workflow analysis or registration graph.
+The Dataverse Snapshot section identifies provenance, failed/unmapped resolutions and
+incomplete captures. Existing component toggles and documentation column filters still apply.
+The exporter retains the original C# connection-reference mapping (`10142`); its live
+compatibility needs environment verification because the public component-choice reference
+does not establish that number as stable. Connector types `371`/`372` are not remapped.
+The offline adapter recognizes resolved `componentTypeName: connectionreference` records
+while preserving their actual indexed numeric type and GUID.
+
+Snapshot paths/artifacts are validated before use. Keep the whole snapshot together;
+the standalone legacy index is not a documentation input. AI processing is off by default
+and is not required for this workflow.
+
+**Client-data safety:** captures contain real definitions and potentially sensitive content.
+Never commit snapshots, indexes, generated summaries, tokens or raw API responses in this
+repository. The default capture paths are ignored; add ignore rules for custom output paths
+before the first run. Store pipeline artifacts only in access-controlled storage. Live C#/Web
+API parity requires a designated test environment and is not established by synthetic tests.
+
 ## Requirements
 
 - Node.js 22+ (Node 24 LTS recommended — it is what CI and the sample pipeline use)
-- Power Platform CLI (`pac`) for unpacking solutions
+- Power Platform CLI (`pac`) for unpacked input, or a Dataverse bearer token for live capture
 - Azure DevOps Wiki for wiki output (optional if using Word output only)
 
 ## License

@@ -29,14 +29,18 @@ export function renderOverview(
     globalChoices: GlobalChoiceModel[] = [],
     emailTemplates: EmailTemplateModel[] = [],
     modelDrivenApps: ModelDrivenAppModel[] = [],
-    connectionReferences: ConnectionReferenceModel[] = []
+    connectionReferences: ConnectionReferenceModel[] = [],
+    snapshotUnion?: SolutionModel,
 ): DocNode[] {
     const nodes: DocNode[] = [];
 
     nodes.push(h(1, 'Overview'));
 
     // ---- Aggregate summary ----
-    const allTables = solutions.flatMap(s => s.tables);
+    // Source metadata has no per-solution membership in a captured union.
+    const allTables = snapshotUnion?.snapshotProvenance
+      ? snapshotUnion.tables
+      : solutions.flatMap(s => s.tables);
     const customTables = allTables.filter(t => t.isCustom);
     const extendedTables = allTables.filter(t => !t.isCustom);
     const totalColumns = allTables.reduce((acc, t) => acc + t.columns.filter(c => c.isCustom).length, 0);
@@ -104,10 +108,10 @@ export function renderOverview(
 // multi-solution config had each solution silently overwrite the last one's
 // file. It is now called once, after the loop, with the full accumulated
 // list — the same "write once at the end" shape wiki/Word already use.
-export function writeOverviewMarkdown(solutions: SolutionModel[], outputDir: string): void {
+export function writeOverviewMarkdown(solutions: SolutionModel[], outputDir: string, snapshotUnion?: SolutionModel): void {
     fs.mkdirSync(outputDir, { recursive: true });
     const filepath = path.join(outputDir, 'overview.md');
-    const content = serialize(renderOverview(solutions, [], [])).replace(/\r\n/g, '\n');
+    const content = serialize(renderOverview(solutions, [], [], [], [], [], [], [], [], [], [], [], snapshotUnion)).replace(/\r\n/g, '\n');
     fs.writeFileSync(filepath, content, 'utf-8');
     console.log(`Written: ${filepath}`);
 }

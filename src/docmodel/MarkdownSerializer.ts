@@ -32,17 +32,21 @@ function pad(str: string, length: number): string {
   return str.padEnd(length, ' ');
 }
 
+function escapeTableContent(value: string): string {
+  return value.replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, '<br>');
+}
+
 function serializeTable(headers: string[], rows: InlineNode[][][]): string {
-  // Flatten each cell to a plain string for width calculation
+  const escapedHeaders = headers.map(escapeTableContent);
   const cellStrings: string[][] = rows.map(row =>
-    row.map(cell => serializeInlines(cell))
+    row.map(cell => escapeTableContent(serializeInlines(cell)))
   );
 
-  const widths = headers.map((h, i) =>
+  const widths = escapedHeaders.map((h, i) =>
     Math.max(h.length, ...cellStrings.map(r => (r[i] ?? '').length))
   );
 
-  const header  = '| ' + headers.map((h, i) => pad(h, widths[i])).join(' | ') + ' |';
+  const header  = '| ' + escapedHeaders.map((h, i) => pad(h, widths[i])).join(' | ') + ' |';
   const divider = '| ' + widths.map(w => '-'.repeat(w)).join(' | ') + ' |';
   // Iterate over widths (one entry per HEADER column), not over the row's own
   // cells (#103) — a row with fewer cells than headers used to emit a short
