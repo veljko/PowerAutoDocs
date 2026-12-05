@@ -2,20 +2,27 @@ import { SafeExportError, safeErrorMessage } from './errors.js';
 import type { ComponentIndexEntry, ExportDiagnostic, ResolvedAttributeDoc, ResolvedComponentRecordDoc, ResolvedEntityDoc, ResolvedRelationshipDoc, ResolvedSnapshot, ResolvedSolutionDoc } from './contracts.js';
 import { guid, literal, object, text, type JsonObject } from './transport.js';
 import { metadataArray, type MetadataService } from './metadataRepository.js';
+import { resolveDocumentation } from './documentation.js';
+import { APP_DOCUMENTATION_COLUMNS } from './appDocumentation.js';
 
 export interface ReadService { list(path: string): Promise<JsonObject[]>; get(path: string): Promise<JsonObject> }
 export const RECORD_MAPS: Record<number, { table: string; set: string; id: string; name: string; columns: string[] }> = {
   20: { table: 'role', set: 'roles', id: 'roleid', name: 'name', columns: ['ismanaged', '_businessunitid_value'] },
   26: { table: 'savedquery', set: 'savedqueries', id: 'savedqueryid', name: 'name', columns: ['returnedtypecode', 'querytype', 'ismanaged', 'isquickfindquery', 'isdefault', 'fetchxml', 'layoutxml'] },
-  29: { table: 'workflow', set: 'workflows', id: 'workflowid', name: 'name', columns: ['category', 'type', 'primaryentity', 'ismanaged', 'clientdata', 'xaml'] },
+  29: { table: 'workflow', set: 'workflows', id: 'workflowid', name: 'name', columns: ['category', 'type', 'primaryentity', 'ismanaged', 'clientdata', 'xaml', 'statecode', 'mode', 'scope', 'runas', 'triggeroncreate', 'triggerondelete', 'triggeronupdateattributelist', 'updatestage', 'ondemand', 'processtriggerscope', 'processtriggerformid', 'description'] },
+  36: { table: 'template', set: 'templates', id: 'templateid', name: 'title', columns: ['ismanaged'] },
   59: { table: 'savedqueryvisualization', set: 'savedqueryvisualizations', id: 'savedqueryvisualizationid', name: 'name', columns: ['primaryentitytypecode', 'ismanaged', 'datadescription', 'presentationdescription'] },
   60: { table: 'systemform', set: 'systemforms', id: 'formid', name: 'name', columns: ['objecttypecode', 'type', 'ismanaged', 'formactivationstate', 'formxml'] },
-  61: { table: 'webresource', set: 'webresources', id: 'webresourceid', name: 'name', columns: ['displayname', 'webresourcetype', 'ismanaged', 'content'] },
+  61: { table: 'webresource', set: 'webresourceset', id: 'webresourceid', name: 'name', columns: ['displayname', 'webresourcetype', 'ismanaged', 'content', 'dependencyxml', 'introducedversion'] },
   62: { table: 'sitemap', set: 'sitemaps', id: 'sitemapid', name: 'sitemapname', columns: ['sitemapnameunique', 'ismanaged', 'sitemapxml'] },
-  80: { table: 'appmodule', set: 'appmodules', id: 'appmoduleid', name: 'uniquename', columns: ['name', 'description', 'ismanaged', 'clienttype'] },
+  80: { table: 'appmodule', set: 'appmodules', id: 'appmoduleid', name: 'uniquename', columns: ['appmoduleidunique', 'name', 'description', 'ismanaged', 'clienttype', 'formfactor', 'statecode'] },
+  90: { table: 'plugintype', set: 'plugintypes', id: 'plugintypeid', name: 'name', columns: ['typename', '_pluginassemblyid_value', 'ismanaged'] },
   91: { table: 'pluginassembly', set: 'pluginassemblies', id: 'pluginassemblyid', name: 'name', columns: ['version', 'isolationmode', 'sourcetype', 'ismanaged'] },
   92: { table: 'sdkmessageprocessingstep', set: 'sdkmessageprocessingsteps', id: 'sdkmessageprocessingstepid', name: 'name', columns: ['stage', 'mode', 'rank', 'filteringattributes', 'ismanaged'] },
+  93: { table: 'sdkmessageprocessingstepimage', set: 'sdkmessageprocessingstepimages', id: 'sdkmessageprocessingstepimageid', name: 'name', columns: ['imagetype', 'attributes', 'entityalias', '_sdkmessageprocessingstepid_value', 'ismanaged'] },
   300: { table: 'canvasapp', set: 'canvasapps', id: 'canvasappid', name: 'name', columns: ['displayname', 'description', 'ismanaged'] },
+  380: { table: 'environmentvariabledefinition', set: 'environmentvariabledefinitions', id: 'environmentvariabledefinitionid', name: 'schemaname', columns: ['ismanaged'] },
+  381: { table: 'environmentvariablevalue', set: 'environmentvariablevalues', id: 'environmentvariablevalueid', name: 'environmentvariablevalueid', columns: ['_environmentvariabledefinitionid_value', 'ismanaged'] },
   // Retained from the source C# mapping; a stable public solutioncomponent choice
   // for 10142 is not documented. Preserve index identity; do not remap Connector types.
   10142: { table: 'connectionreference', set: 'connectionreferences', id: 'connectionreferenceid', name: 'connectionreferencelogicalname', columns: ['connectionreferencedisplayname', 'connectorid', 'ismanaged'] },
@@ -80,7 +87,7 @@ export function normalizeRecord(record: JsonObject): Record<string, unknown> {
 export class CaptureError extends SafeExportError {
   constructor(readonly snapshot: ResolvedSnapshot) { super(`Capture failed with ${snapshot.manifest.diagnostics.length} resolution error(s): ${snapshot.manifest.diagnostics[0]?.message ?? 'Definition resolution failed'}. Use --allow-partial to retain an incomplete snapshot`); }
 }
-export interface CaptureOptions { allowPartial?: boolean; indexOnly?: boolean; generatedUtc?: string }
+export interface CaptureOptions { allowPartial?: boolean; indexOnly?: boolean; documentation?: boolean; generatedUtc?: string }
 export async function captureSnapshot(service: ReadService, metadata: MetadataService, suppliedSolutions: string[], options: CaptureOptions = {}): Promise<ResolvedSnapshot> {
   const names = [...new Map(suppliedSolutions.map(n => [text(n).trim().toLowerCase(), n.trim()])).values()];
   if (!names.length) throw new SafeExportError('At least one solution is required');
@@ -155,16 +162,33 @@ export async function captureSnapshot(service: ReadService, metadata: MetadataSe
     const resolved = new Set(entities.flatMap(e => [`1:${e.metadataId}`, ...e.attributes.map(a => `2:${a.metadataId}`), ...e.relationships.map(r => `10:${r.metadataId}`)]));
     for (const entry of entries.values()) if ([1, 2, 10].includes(entry.componentType) && !resolved.has(`${entry.componentType}:${entry.objectId}`)) diagnostic('resolution', entry.componentType, entry.objectId);
   }
+  const recordMaps = { ...RECORD_MAPS };
+  if (!options.indexOnly && [...entries.values()].some(e => e.componentType >= 10000 && !recordMaps[e.componentType])) {
+    try {
+      const allowed = [...Object.keys(APP_DOCUMENTATION_COLUMNS), 'connectionreference'];
+      const definitions = await service.list(`EntityDefinitions?$select=LogicalName,EntitySetName,PrimaryIdAttribute,PrimaryNameAttribute,ObjectTypeCode&$filter=${allowed.map(n => `LogicalName eq ${literal(n)}`).join(' or ')}`);
+      for (const definition of definitions) {
+        const table = text(definition.LogicalName), type = definition.ObjectTypeCode;
+        if (!allowed.includes(table) || typeof type !== 'number' || !Number.isInteger(type)) throw new SafeExportError('Malformed component table discovery');
+        if (![definition.EntitySetName, definition.PrimaryIdAttribute, definition.PrimaryNameAttribute].every(v => typeof v === 'string' && /^[a-z][a-z0-9_]*$/i.test(v))) throw new SafeExportError('Invalid discovered component table identifier');
+        if (recordMaps[type] && recordMaps[type].table !== table) throw new SafeExportError('Conflicting discovered component type');
+        recordMaps[type] = { table, set: text(definition.EntitySetName), id: text(definition.PrimaryIdAttribute), name: text(definition.PrimaryNameAttribute),
+          columns: table === 'connectionreference' ? RECORD_MAPS[10142].columns : APP_DOCUMENTATION_COLUMNS[table as keyof typeof APP_DOCUMENTATION_COLUMNS] };
+      }
+    } catch (error) { diagnostic('component-table-discovery', undefined, undefined, error); }
+  }
+  const context = { service, metadata, components: [...entries.values()] };
   if (!options.indexOnly) for (const entry of entries.values()) {
     if ([1, 2, 10].includes(entry.componentType) && !diagnostics.some(d => d.componentType === entry.componentType && d.objectId === entry.objectId)) continue;
-    const map = RECORD_MAPS[entry.componentType];
-    const doc: ResolvedComponentRecordDoc = { componentType: entry.componentType, componentTypeName: map?.table ?? `UnmappedType_${entry.componentType}`, objectId: entry.objectId, name: entry.schemaName, isManaged: null, attributes: {}, resolutionStatus: map ? 'failed' : 'unmapped' };
+    const map = recordMaps[entry.componentType];
+    const isChoice = entry.componentType === 9 && options.documentation !== false;
+    const doc: ResolvedComponentRecordDoc = { componentType: entry.componentType, componentTypeName: isChoice ? 'optionset' : map?.table ?? `UnmappedType_${entry.componentType}`, objectId: entry.objectId, name: entry.schemaName, isManaged: null, attributes: {}, resolutionStatus: map || isChoice ? 'failed' : 'unmapped' };
     if ([1, 2, 10].includes(entry.componentType)) doc.resolutionStatus = 'failed';
     else if (map) try {
       const row = await service.get(`${map.set}(${entry.objectId})?$select=${[...new Set([map.id, map.name, ...map.columns])].join(',')}`);
       if (guid(row[map.id]) !== entry.objectId) throw new SafeExportError('Record identity mismatch');
-      const numericFields = new Set(['category', 'type', 'querytype', 'webresourcetype', 'clienttype', 'isolationmode', 'sourcetype', 'stage', 'mode', 'rank', 'formactivationstate']);
-      const booleanFields = new Set(['ismanaged', 'isquickfindquery', 'isdefault']);
+      const numericFields = new Set(['category', 'type', 'querytype', 'webresourcetype', 'clienttype', 'isolationmode', 'sourcetype', 'stage', 'mode', 'rank', 'formactivationstate', 'statecode', 'scope', 'runas', 'updatestage', 'processtriggerscope', 'imagetype', 'formfactor', 'powerpagecomponenttype', 'lcid']);
+      const booleanFields = new Set(['ismanaged', 'isquickfindquery', 'isdefault', 'triggeroncreate', 'triggerondelete', 'ondemand']);
       for (const key of map.columns) {
         const value = row[key];
         if (value == null) continue;
@@ -173,11 +197,20 @@ export async function captureSnapshot(service: ReadService, metadata: MetadataSe
       }
       doc.name = nullable(row[map.name]); doc.isManaged = row.ismanaged == null ? null : bool(row.ismanaged); doc.attributes = normalizeRecord(row); doc.resolutionStatus = 'resolved';
     } catch (error) { diagnostic('record', entry.componentType, entry.objectId, error); }
+    if (options.documentation !== false && (doc.resolutionStatus === 'resolved' || isChoice)) {
+      try {
+        doc.documentation = await resolveDocumentation(doc, context);
+        if (isChoice && doc.documentation) {
+          const definition = object(doc.documentation.data.definition);
+          doc.attributes = definition; doc.name = text(definition.Name); doc.resolutionStatus = 'resolved';
+        }
+      } catch (error) { doc.resolutionStatus = 'failed'; diagnostic('documentation', entry.componentType, entry.objectId, error); }
+    }
     if (doc.resolutionStatus === 'failed') doc.attributes._retrievalError = 'Definition retrieval or validation failed';
     records.push(doc);
   }
   const generatedUtc = options.generatedUtc ?? new Date().toISOString();
-  const snapshot: ResolvedSnapshot = { index: { sourceSolutions: names, generatedUtc, components: [...entries.values()].sort((a,b) => a.componentType - b.componentType || a.objectId.localeCompare(b.objectId)) }, entities, records, manifest: { schemaVersion: 1, generatedUtc, sourceSolutions: names, solutions, retrieveAsIfPublished: true, complete: diagnostics.length === 0, diagnostics, indexFile: 'solution-components.json', entityFiles: [], componentFiles: [] } };
+  const snapshot: ResolvedSnapshot = { index: { sourceSolutions: names, generatedUtc, components: [...entries.values()].sort((a,b) => a.componentType - b.componentType || a.objectId.localeCompare(b.objectId)) }, entities, records, manifest: { schemaVersion: 1, generatedUtc, sourceSolutions: names, solutions, retrieveAsIfPublished: true, metadataPublicationMode: records.some(r => r.documentation?.publicationMode === 'published') ? 'mixed' : 'asIfPublished', documentationRequested: !options.indexOnly && options.documentation !== false, complete: diagnostics.length === 0, diagnostics, indexFile: 'solution-components.json', entityFiles: [], componentFiles: [] } };
   if (!options.allowPartial && diagnostics.length) throw new CaptureError(snapshot);
   return snapshot;
 }

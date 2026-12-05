@@ -6,11 +6,12 @@ import { parseEntityForms } from './formParser.js';
 import { parseAllRelationships, getRelationshipsForTable } from './relationshipParser.js';
 import type { TableModel } from '../ir/index.js';
 import type { DocGenConfig } from '../config/index.js';
+import type { PublisherPrefixInput } from '../config/publisherPrefixes.js';
 
 export function parseSolution(
     unpackedPath: string,
     config: DocGenConfig,
-    publisherPrefix: string
+    publisherPrefix?: PublisherPrefixInput
 ): TableModel[] {
     const { parse: parseOpts, components } = config;
 

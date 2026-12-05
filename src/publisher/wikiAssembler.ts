@@ -128,7 +128,7 @@ export function buildWikiPages(
   // multi-solution ERD used to test every table against a single prefix, so
   // every relationship belonging to a solution other than the first failed
   // the custom-entity check and silently vanished from the diagram.
-  const publisherPrefixes = solutions.map(sol => sol.publisher?.prefix).filter((p): p is string => !!p);
+  const publisherPrefixes = solutions.flatMap(sol => sol.publisherPrefixes ?? (sol.publisher?.prefix ? [sol.publisher.prefix] : []));
   const erdDiagram = config.parse.excludeStandardRelationships
     ? generateERDiagram(mergedSolution.tables, publisherPrefixes, config.erd)
     : generateERDiagram(mergedSolution.tables, undefined, config.erd);

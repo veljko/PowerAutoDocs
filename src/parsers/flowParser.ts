@@ -330,20 +330,24 @@ function parseFlowPair(xmlPath: string, unpackedPath: string): FlowModel | null 
     return null;
   }
 
+  return parseFlowContent({ id, name, isActive }, flowJson);
+}
+
+/** Shared source-content mapping for unpacked JSON and Dataverse clientdata. */
+export function parseFlowContent(meta: { id: string; name: string; isActive: boolean }, flowJson: any): FlowModel {
+  const definition = flowJson?.properties?.definition;
   const triggers: Record<string, any> = definition.triggers ?? {};
   const actions: Record<string, any> = definition.actions ?? {};
 
   const connectionRefs = Object.values(flowJson?.properties?.connectionReferences ?? {})
-    .map((ref: any) => ref?.connection?.connectionReferenceLogicalName ?? '')
+    .map((ref: any) => ref?.connection?.connectionReferenceLogicalName ?? ref?.connectionReferenceLogicalName ?? '')
     .filter(Boolean);
 
   const trigger = parseTrigger(triggers);
 
   return {
-    id,
-    name,
+    ...meta,
     category: 'ModernFlow',
-    isActive,
     trigger,
     actions: parseActions(actions),
     connectionReferences: connectionRefs,

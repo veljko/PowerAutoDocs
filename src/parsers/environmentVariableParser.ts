@@ -15,6 +15,7 @@ const TYPE_MAP: Record<string, EnvironmentVariableType> = {
   '100000001': 'Number',
   '100000002': 'Boolean',
   '100000003': 'JSON',
+  '100000004': 'DataSource',
   '100000010': 'DataSource',
 };
 
@@ -52,7 +53,6 @@ function parseEnvVarFolder(folderPath: string): EnvironmentVariableModel | null 
   const defaultValue: string = String(def['defaultvalue'] ?? '');
   const isRequired: boolean = String(def['isrequired']) === '1';
   const secretStore: number = Number(def['secretstore'] ?? 0);
-  const type = parseType(def['type']);
 
   // Try to read the current value from the optional values JSON
   let currentValue: string | undefined;
@@ -69,16 +69,23 @@ function parseEnvVarFolder(folderPath: string): EnvironmentVariableModel | null 
     }
   }
 
-  return {
-    schemaName,
-    displayName,
-    description,
-    type,
-    defaultValue,
-    currentValue,
-    isRequired,
-    secretStore,
-  };
+  return parseEnvironmentVariableContent({ schemaName, displayName, description, type: def['type'],
+    defaultValue, currentValue, isRequired, secretStore });
+}
+
+export interface EnvironmentVariableContent {
+  schemaName: string;
+  displayName: string;
+  description: string;
+  type: string | number | undefined;
+  defaultValue: string;
+  currentValue?: string;
+  isRequired: boolean;
+  secretStore: number;
+}
+
+export function parseEnvironmentVariableContent(content: EnvironmentVariableContent): EnvironmentVariableModel {
+  return { ...content, type: parseType(content.type), currentValue: content.currentValue };
 }
 
 /**

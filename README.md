@@ -2,7 +2,7 @@
 
 Automated as-built documentation generator for Power Platform solutions.
 
-Reads unpacked solution XML directly from Git and publishes structured, cross-linked documentation to an Azure DevOps Wiki and/or a Word document — run locally or via an Azure DevOps pipeline. (A PDF export is also available today but is being phased out — see [Output formats](#output-formats).)
+Reads unpacked solution XML from Git or an offline Dataverse snapshot and publishes structured, cross-linked documentation to an Azure DevOps Wiki and/or a Word document — run locally or via an Azure DevOps pipeline. (A PDF export is also available today but is being phased out — see [Output formats](#output-formats).)
 
 [![npm](https://img.shields.io/npm/v/powerautodocs)](https://www.npmjs.com/package/powerautodocs)
 [![license](https://img.shields.io/npm/l/powerautodocs)](LICENSE)
@@ -14,7 +14,7 @@ Reads unpacked solution XML directly from Git and publishes structured, cross-li
 
 ## What it documents
 
-Covers the full stack of a Dataverse / Power Platform solution:
+Supported component families for unpacked solution input (live snapshot coverage and limits are described below):
 
 | Component | Output |
 | --- | --- |
@@ -155,6 +155,37 @@ PowerAutoDocs can be run locally or triggered automatically via an Azure DevOps 
 
 ---
 
+## Multiple publisher prefixes in XML input
+
+**Implemented on this branch; npm publication is pending.** An unpacked solution containing
+components from multiple publishers needs only one `solutions` entry:
+
+```yaml
+solutions:
+  - path: ./unpacked/MixedSolution
+    publisherPrefixes: [sol1, sol2]
+parse:
+  excludeStandardRelationships: true
+```
+
+Use prefix values **without** a trailing underscore. `publisherPrefixes` takes precedence
+when supplied; it is not combined with the legacy `publisherPrefix`, which remains supported.
+The list must be nonempty and contain only nonblank strings without trailing underscores.
+A scalar string, null, non-string entries, empty lists and blank entries fail config loading.
+Entries are trimmed, lowercased and deduplicated case-insensitively.
+
+Relationship custom detection, security-role privilege filtering, global-choice selection
+and model-driven app custom-table classification match **any** selected prefix with an `_`
+boundary (`sol1_` or `sol2_`, not `sol10_`). All three output assemblers use the explicit
+plural list for ERD selection, falling back to the actual manifest publisher prefix when
+no list is supplied. Mixed-prefix relationships therefore remain available to the ERD with
+`excludeStandardRelationships: true`; the manifest's publisher metadata is not rewritten.
+
+This is **not** a general component filter: table/column custom detection still uses the
+existing XML metadata/name rules, and flows, plugins and other component selection are
+unchanged. Existing no-prefix fallbacks remain; snapshot input is unaffected. Do not repeat
+the same directory for each prefix.
+
 ## Live Dataverse capture and offline documentation
 
 The package also includes **`powerautodocs-index`**, a read-only TypeScript port of
@@ -179,10 +210,14 @@ npx tsx src\dataverse\indexCli.ts --url https://org.crm.dynamics.com --solutions
 ```
 
 `--out` defaults to `solution-components.json`; `--resolved-out` defaults to
-`resolved-definitions`. Use `--index-only` to skip resolved definitions, `--token-env NAME`
+`resolved-definitions`. Extended raw documentation definitions are captured by default.
+Use `--inventory-only` to omit those definitions and retain row-only component capture
+(the programmatic equivalent is `documentation: false`); table metadata capture is unchanged.
+`--index-only` still writes only the index, not a documentation snapshot. Use `--token-env NAME`
 to select another token environment variable, or `--help` for usage. All requested solutions
-must exist. Retrieval errors fail the capture unless `--allow-partial` is explicitly selected;
-partial snapshots carry diagnostics and a completeness flag.
+must exist. Required detail retrieval/validation errors abort strict capture;
+`--allow-partial` retains failed records and diagnostics in an incomplete snapshot.
+Consuming it still requires the separate `snapshot.allowPartial: true` opt-in.
 
 The legacy component index remains consumable by the C# SolutionBuilderFromIndex tool.
 Resolved snapshots contain a versioned manifest, the index, `entities/<logicalName>.json`,
@@ -190,9 +225,12 @@ Resolved snapshots contain a versioned manifest, the index, `entities/<logicalNa
 `schema-summary.md`. Attribute/relationship GUID lookup uses cached environment-wide
 `RetrieveAllEntities` metadata to preserve unpublished semantics; this can be a large payload.
 They capture a **deduplicated union of effective environment definitions**,
-including managed components and unpublished metadata (`RetrieveAsIfPublished`), not each
-solution's historical layers or a deployable solution export. The service is not frozen during
-capture; avoid modifying/publishing customizations while it runs.
+including managed components, not each solution's historical layers or a deployable solution
+export. Entity metadata includes unpublished customizations (`RetrieveAsIfPublished`), but
+global choices are **published-only**. The manifest's `metadataPublicationMode: mixed`
+explicitly records that combination when published choice definitions are present.
+Sequential reads are not transactionally consistent; avoid modifying/publishing
+customizations during capture.
 
 Tables selected with include-all behavior expand their columns, relationships, forms, views
 and charts. Indexing excludes `createdby`, `modifiedby`, `statecode`, `statuscode`, `ownerid`,
@@ -216,12 +254,32 @@ aiEnrichment:
   enabled: false
 ```
 
-Then run `powerautodocs` normally. Snapshot input supports detailed tables, columns,
-relationships, forms, views and connection references. Roles, workflows/flows, charts,
-web resources, sitemaps, apps, plugins, canvas apps and unmapped types remain an **inventory**:
-a captured record is not a full privilege matrix, workflow analysis or registration graph.
+Then run `powerautodocs` normally. **Implemented on this branch, not a release or live-parity
+claim:** raw schema-version-1 definitions now feed the existing IR and all three assemblers,
+alongside detailed tables, columns, relationships, forms, views and connection references:
+
+| Live definition | Documentation scope |
+| --- | --- |
+| Workflow | Category 5 modern flows; 0 classic workflows; 3 actions; 2 business rules |
+| Plugins (90–93) | Assembly/type/step/image graph using actual parent IDs; only indexed steps plus the parent step of an explicitly indexed image, with related images; no assembly-wide step sweep |
+| JavaScript web resources | Base64 content from `webresourceset`, analysed for namespace, functions and JSDoc |
+| Security roles | Native role grants bound to entity metadata's `PrivilegeType` for per-entity operations/depths |
+| Global choices (9) | Published definitions with values and labels; not unpublished choice metadata |
+| Environment variables (380/381) | Definitions and value references; no secret resolution |
+| Email templates (36) | Subject/body adaptation with logical entity names |
+| Model-driven apps (80) | Membership via `_appmoduleidunique_value`, role association, and metadata-discovered `appsetting`/`settingdefinition` relationships |
+| Enhanced-model Power Pages | Sites, components and languages discovered through allowlisted `ObjectTypeCode` metadata; existing numeric component mapping, web-file MIME metadata only (no binary), list saved-query labels |
+
+Parent/child graphs are deduplicated across the selected union. Existing component toggles
+and documentation filters still apply; Power Pages remains opt-in (`components.powerPages: true`).
+No new IR renderers are introduced. Classic `adx` portal schema, canvas internals, charts,
+unsupported workflow categories and other unsupported types remain **inventory/unmapped**.
+A complete capture means supported data was retrieved, **not every possible platform type
+was documented**. Legacy schema-version-1 snapshots remain usable; bare records without
+extended definitions remain inventory-only (existing core adapters still apply).
 The Dataverse Snapshot section identifies provenance, failed/unmapped resolutions and
-incomplete captures. Existing component toggles and documentation column filters still apply.
+incomplete captures. Only synthetic/offline API validation has been performed so far;
+a real Dataverse run and C# comparison remain unverified.
 The exporter retains the original C# connection-reference mapping (`10142`); its live
 compatibility needs environment verification because the public component-choice reference
 does not establish that number as stable. Connector types `371`/`372` are not remapped.

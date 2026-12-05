@@ -7,6 +7,8 @@ import type {
     PrivilegeLevel,
 } from '../ir/securityRole.js';
 
+import { publisherPrefixes, matchesPublisherPrefix, type PublisherPrefixInput } from '../config/publisherPrefixes.js';
+
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
 
 // Maps XML level strings to our PrivilegeLevel type
@@ -36,7 +38,7 @@ interface ParsedPrivilege {
 function parsePrivilegeName(
     name: string,
     level: string | undefined,
-    publisherPrefix?: string
+    publisherPrefix?: PublisherPrefixInput
 ): ParsedPrivilege | null {
     const match = name.match(PRIV_REGEX);
     if (!match) return null;
@@ -46,8 +48,9 @@ function parsePrivilegeName(
 
     // If a publisher prefix is provided, only accept entities with that prefix.
     // e.g. publisherPrefix="AppName" filters to "myprefix_*" entities only.
-    if (publisherPrefix) {
-        if (!entityPart.toLowerCase().startsWith(`${publisherPrefix.toLowerCase()}_`)) return null;
+    const prefixes = publisherPrefixes(publisherPrefix);
+    if (prefixes.length > 0) {
+        if (!matchesPublisherPrefix(entityPart, prefixes)) return null;
     } else {
         // Without a prefix, at minimum require an underscore (i.e. exclude standard OOB entities).
         if (!entityPart.includes('_')) return null;
@@ -99,7 +102,7 @@ function emptyPrivileges(
  * one bad file — while every sibling parser here skips the bad file and keeps the
  * rest. This matches them.
  */
-export function parseSecurityRole(filePath: string, publisherPrefix?: string): SecurityRoleModel | null {
+export function parseSecurityRole(filePath: string, publisherPrefix?: PublisherPrefixInput): SecurityRoleModel | null {
     let role: any;
     try {
         const xml = fs.readFileSync(filePath, 'utf-8');
@@ -117,37 +120,43 @@ export function parseSecurityRole(filePath: string, publisherPrefix?: string): S
     const isCustomizable = String(role['IsCustomizable']) === '1';
     const isAutoAssigned = String(role['IsAutoAssigned']) === '1';
 
-    // Build entity privilege map
-    const entityMap = new Map<string, EntityPrivileges>();
-
     const rawPrivileges = role['RolePrivileges']?.['RolePrivilege'];
-    const privArray = Array.isArray(rawPrivileges)
-        ? rawPrivileges
-        : rawPrivileges
-            ? [rawPrivileges]
-            : [];
+    const privArray = Array.isArray(rawPrivileges) ? rawPrivileges : rawPrivileges ? [rawPrivileges] : [];
+    return parseSecurityRoleContent({
+        id, name, isCustomizable, isAutoAssigned,
+        privileges: privArray.map(priv => ({ name: priv['@_name'] ?? '', level: priv['@_level'] ?? '' })),
+    }, publisherPrefix);
+}
 
-    for (const priv of privArray) {
-        const privName: string = priv['@_name'] ?? '';
-        const level: string = priv['@_level'] ?? '';
+export interface SecurityRoleContent {
+    id: string;
+    name: string;
+    isCustomizable: boolean;
+    isAutoAssigned: boolean;
+    privileges: { name: string; level: string; entityLogicalName?: string; entityName?: string; operation?: ParsedPrivilege['op'] }[];
+}
 
-        const parsed = parsePrivilegeName(privName, level, publisherPrefix);
+/** Explicit entity bindings bypass the XML-only custom-prefix heuristic. */
+export function parseSecurityRoleContent(content: SecurityRoleContent, publisherPrefix?: PublisherPrefixInput): SecurityRoleModel {
+    const entityMap = new Map<string, EntityPrivileges>();
+    for (const privilege of content.privileges) {
+        const match = privilege.name.match(PRIV_REGEX);
+        const parsed = privilege.entityLogicalName && (privilege.operation || match)
+            ? { op: privilege.operation ?? (match![1].toLowerCase() === 'appendto' ? 'appendTo' : match![1].toLowerCase()) as ParsedPrivilege['op'],
+                entityLogical: privilege.entityLogicalName.toLowerCase(), originalEntityPart: privilege.entityName ?? privilege.entityLogicalName,
+                level: parseLevel(privilege.level) }
+            : parsePrivilegeName(privilege.name, privilege.level, publisherPrefix);
         if (!parsed) continue;
-
         if (!entityMap.has(parsed.entityLogical)) {
-            entityMap.set(parsed.entityLogical, emptyPrivileges(parsed.entityLogical, parsed.originalEntityPart));
+            const entry = emptyPrivileges(parsed.entityLogical, parsed.originalEntityPart);
+            if (privilege.entityName) entry.entityName = privilege.entityName;
+            entityMap.set(parsed.entityLogical, entry);
         }
-
-        const entry = entityMap.get(parsed.entityLogical)!;
-        entry[parsed.op] = parsed.level;
+        entityMap.get(parsed.entityLogical)![parsed.op] = parsed.level;
     }
-
-    // Sort entities alphabetically by display name
-    const privileges = Array.from(entityMap.values()).sort((a, b) =>
-        a.entityName.localeCompare(b.entityName)
-    );
-
-    return { id, name, isCustomizable, isAutoAssigned, privileges };
+    return { id: content.id, name: content.name, isCustomizable: content.isCustomizable,
+        isAutoAssigned: content.isAutoAssigned,
+        privileges: [...entityMap.values()].sort((a, b) => a.entityName.localeCompare(b.entityName)) };
 }
 
 /**
@@ -155,7 +164,7 @@ export function parseSecurityRole(filePath: string, publisherPrefix?: string): S
  * Pass publisherPrefix (e.g. "AppName") to filter privileges to that solution's
  * custom entities only. Without it, all entities with underscores are included.
  */
-export function parseSecurityRoles(solutionRoot: string, publisherPrefix?: string): SecurityRoleModel[] {
+export function parseSecurityRoles(solutionRoot: string, publisherPrefix?: PublisherPrefixInput): SecurityRoleModel[] {
     const rolesDir = path.join(solutionRoot, 'Roles');
     if (!fs.existsSync(rolesDir)) return [];
 

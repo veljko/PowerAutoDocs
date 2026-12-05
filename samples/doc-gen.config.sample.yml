@@ -8,7 +8,8 @@
 #
 # solutions[].path and output.path below are relative to wherever the pipeline
 # runs the command from (the repo root, in the sample pipeline) — not to this
-# file's own folder. Only cacheFile/cache.dir resolve relative to this file.
+# file's own folder. snapshot.path, output.wordTemplate and cacheFile/cache.dir
+# resolve relative to this file.
 #
 # Full documentation: https://github.com/lewginn/PowerAutoDocs
 # =============================================================================
@@ -24,6 +25,19 @@ solutions:
     publisherPrefix: myprefix         # Your publisher prefix (e.g. "contoso")
     displayName: My Solution          # Display name used in headings and the wiki
 
+  # Alternative for one XML folder containing multiple publisher prefixes
+  # (implemented on the feature branch; npm publication pending):
+  # Replace the entry above rather than repeating the same folder per prefix.
+  # - path: ./unpacked/MixedSolution
+  #   publisherPrefixes: [sol1, sol2]  # No trailing underscores; nonempty list
+  #   displayName: Mixed Solution
+  # Plural takes precedence over publisherPrefix, not a union with it.
+  # Entries are trimmed, lowercased and deduplicated case-insensitively.
+  # Scalar/null lists, non-string/blank entries and trailing underscores fail load.
+  # Affects relationships, role privileges, global choices, app custom-table
+  # classification and ERD selection; not table/column, flow or plugin filtering.
+  # Snapshot input is unaffected.
+
   # Add more solutions as needed:
   # - path: ./unpacked/AnotherSolution
   #   publisherPrefix: myprefix
@@ -36,6 +50,23 @@ solutions:
 # First capture using powerautodocs-index with DATAVERSE_ACCESS_TOKEN injected
 # through the environment. The capture is a deduplicated union of effective
 # definitions, not individual solution-layer history or a solution ZIP.
+# Default capture includes raw schema-version-1 documentation definitions for
+# supported workflows/flows/business rules, plugin graphs, JS web resources,
+# role grants, global choices, env vars, templates, apps and enhanced Power Pages.
+# These feed existing IR/renderers; Power Pages still needs its opt-in below.
+# --inventory-only (programmatic documentation: false) omits extended definitions;
+# --index-only writes just the index, not a consumable documentation snapshot.
+# Strict required detail errors abort; --allow-partial retains failed records and
+# diagnostics, but consuming them separately requires snapshot.allowPartial: true.
+# Entity metadata is RetrieveAsIfPublished; global choices are published-only.
+# The manifest marks this combination metadataPublicationMode: mixed when present.
+# Sequential reads are not transactionally consistent or historical solution layers.
+# Classic adx portals, canvas internals, charts and unsupported workflow kinds
+# remain inventory/unmapped. Complete means supported retrieval, not all types.
+# Legacy snapshots remain usable; bare records do not gain behavioral detail.
+# Env-var value references are captured without resolving secrets. Power Pages
+# web files capture MIME metadata only (no binary); lists carry saved-query labels.
+# APIs have synthetic validation only; real Dataverse/C# comparison is unverified.
 # Keep snapshots/indexes out of Git; they contain client definitions.
 # -----------------------------------------------------------------------------
 # snapshot:
@@ -155,9 +186,9 @@ output:
 # Controls how solution XML is read and filtered.
 # -----------------------------------------------------------------------------
 parse:
-  customColumnsOnly: false            # true = only show columns with your publisher prefix
+  customColumnsOnly: false            # true = only show columns marked custom by XML metadata/name rules
   excludeBaseCurrencyFields: true     # Exclude base currency columns (e.g. amount_base)
-  excludeStandardRelationships: true  # Exclude OOB relationships (owner, team, business unit)
+  excludeStandardRelationships: true  # Keep custom relationships from ANY selected prefix; mixed-prefix ERD edges survive
 
   # Columns to exclude from all table documentation.
   # These are standard system columns that add noise without value.
@@ -187,7 +218,7 @@ render:
 # -----------------------------------------------------------------------------
 # COMPONENTS
 # Enable or disable individual component types.
-# This controls what gets rendered — all components are always parsed.
+# Controls supported component documentation; does not narrow the captured index.
 # -----------------------------------------------------------------------------
 components:
   tables: true
@@ -214,7 +245,8 @@ components:
 # -----------------------------------------------------------------------------
 # ERD (optional)
 # Fine-tune the auto-generated ER diagram on the Data Model page.
-# By default, only custom entities (matching your publisher prefix) are shown.
+# Uses publisherPrefixes when supplied, otherwise the manifest publisher prefix.
+# Only matching custom entities are shown; prefixes match at the '_' boundary.
 # Use these lists to exclude specific entities or relationships that add noise.
 # -----------------------------------------------------------------------------
 # erd:

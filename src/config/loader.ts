@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { DocGenConfig } from './schema.js';
+import { publisherPrefixes } from './publisherPrefixes.js';
 
 const DEFAULT_EXCLUDED_COLUMNS = [
   'timezoneruleversionnumber',
@@ -244,9 +245,15 @@ export function loadConfig(configDir: string = process.cwd()): DocGenConfig {
     merged.solutions = [];
   }
 
-  // Validate each solution entry has a publisherPrefix
   for (const sol of merged.solutions) {
-    if (!sol.publisherPrefix) {
+    if (sol.publisherPrefixes !== undefined) {
+      if (!Array.isArray(sol.publisherPrefixes) || sol.publisherPrefixes.length === 0 ||
+          sol.publisherPrefixes.some(prefix => typeof prefix !== 'string' || !prefix.trim() || prefix.trim().endsWith('_'))) {
+        throw new Error('solutions[].publisherPrefixes must be a nonempty array of nonempty strings without trailing underscores.');
+      }
+      sol.publisherPrefixes = publisherPrefixes(sol.publisherPrefixes);
+    }
+    if (publisherPrefixes(sol.publisherPrefixes ?? sol.publisherPrefix).length === 0) {
       console.warn(
         `Warning: solution "${sol.path}" has no publisherPrefix. ` +
         'Custom component detection will not work correctly.'

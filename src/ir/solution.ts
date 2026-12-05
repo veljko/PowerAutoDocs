@@ -20,6 +20,8 @@ export interface SnapshotProvenanceModel {
   sourceSolutions: string[];
   complete: boolean;
   retrieveAsIfPublished: boolean;
+  metadataPublicationMode?: 'asIfPublished' | 'published' | 'mixed';
+  documentationRequested?: boolean;
 }
 
 export interface SolutionModel {
@@ -28,6 +30,8 @@ export interface SolutionModel {
   version: string;
   isManaged: boolean;
   publisher: PublisherModel;
+  /** Optional XML documentation prefix selection; actual publisher metadata is unchanged. */
+  publisherPrefixes?: string[];
   tables: TableModel[];
   componentInventory?: ComponentInventoryModel[];
   snapshotProvenance?: SnapshotProvenanceModel;

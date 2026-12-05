@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { XMLParser } from 'fast-xml-parser';
 import type { GlobalChoiceModel, ChoiceOptionModel, OptionSetType } from '../ir/globalChoice.js';
+import { publisherPrefixes, matchesPublisherPrefix, type PublisherPrefixInput } from '../config/publisherPrefixes.js';
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -12,6 +13,7 @@ const xmlParser = new XMLParser({
 function parseOptionSetType(raw: string | undefined): OptionSetType {
   switch ((raw ?? '').toLowerCase()) {
     case 'picklist': return 'picklist';
+    case 'boolean':
     case 'bool':     return 'bool';
     case 'status':   return 'status';
     case 'state':    return 'state';
@@ -58,17 +60,22 @@ function parseChoiceFile(filePath: string): GlobalChoiceModel | null {
     const descItem = Array.isArray(descEl) ? descEl[0] : descEl;
     const description: string = descItem?.['@_description'] ?? '';
 
-    const optionSetType = parseOptionSetType(os['OptionSetType']);
+    const optionSetType: string = os['OptionSetType'] ?? '';
     const isGlobal = String(os['IsGlobal'] ?? '1') === '1';
 
     // Options — filter out hidden ones by default; keep all and let renderer decide
     const rawOptions: any[] = os['options']?.['option'] ?? [];
     const options = rawOptions.map(parseOption);
 
-    return { schemaName, displayName, description, optionSetType, isGlobal, options };
+    return parseGlobalChoiceContent({ schemaName, displayName, description, optionSetType, isGlobal, options });
   } catch {
     return null;
   }
+}
+
+export function parseGlobalChoiceContent(content: Omit<GlobalChoiceModel, 'optionSetType'> & { optionSetType: string }): GlobalChoiceModel {
+  return { ...content, optionSetType: parseOptionSetType(content.optionSetType),
+    options: content.options.map(option => ({ ...option })) };
 }
 
 /**
@@ -78,17 +85,18 @@ function parseChoiceFile(filePath: string): GlobalChoiceModel | null {
  */
 export function parseGlobalChoices(
   solutionRoot: string,
-  publisherPrefix?: string
+  publisherPrefix?: PublisherPrefixInput
 ): GlobalChoiceModel[] {
   const optionSetsDir = path.join(solutionRoot, 'OptionSets');
   if (!fs.existsSync(optionSetsDir)) return [];
 
+  const prefixes = publisherPrefixes(publisherPrefix);
   return fs
     .readdirSync(optionSetsDir)
     .filter(f => {
       if (!f.endsWith('.xml')) return false;
-      if (publisherPrefix) {
-        return f.toLowerCase().startsWith(`${publisherPrefix.toLowerCase()}_`);
+      if (prefixes.length > 0) {
+        return matchesPublisherPrefix(f, prefixes);
       }
       return true;
     })
