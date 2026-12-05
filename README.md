@@ -155,6 +155,37 @@ PowerAutoDocs can be run locally or triggered automatically via an Azure DevOps 
 
 ---
 
+## Multiple publisher prefixes in XML input
+
+**Implemented on this branch; npm publication is pending.** An unpacked solution containing
+components from multiple publishers needs only one `solutions` entry:
+
+```yaml
+solutions:
+  - path: ./unpacked/MixedSolution
+    publisherPrefixes: [sol1, sol2]
+parse:
+  excludeStandardRelationships: true
+```
+
+Use prefix values **without** a trailing underscore. `publisherPrefixes` takes precedence
+when supplied; it is not combined with the legacy `publisherPrefix`, which remains supported.
+The list must be nonempty and contain only nonblank strings without trailing underscores.
+A scalar string, null, non-string entries, empty lists and blank entries fail config loading.
+Entries are trimmed, lowercased and deduplicated case-insensitively.
+
+Relationship custom detection, security-role privilege filtering, global-choice selection
+and model-driven app custom-table classification match **any** selected prefix with an `_`
+boundary (`sol1_` or `sol2_`, not `sol10_`). All three output assemblers use the explicit
+plural list for ERD selection, falling back to the actual manifest publisher prefix when
+no list is supplied. Mixed-prefix relationships therefore remain available to the ERD with
+`excludeStandardRelationships: true`; the manifest's publisher metadata is not rewritten.
+
+This is **not** a general component filter: table/column custom detection still uses the
+existing XML metadata/name rules, and flows, plugins and other component selection are
+unchanged. Existing no-prefix fallbacks remain; snapshot input is unaffected. Do not repeat
+the same directory for each prefix.
+
 ## Live Dataverse capture and offline documentation
 
 The package also includes **`powerautodocs-index`**, a read-only TypeScript port of

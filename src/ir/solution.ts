@@ -28,6 +28,8 @@ export interface SolutionModel {
   version: string;
   isManaged: boolean;
   publisher: PublisherModel;
+  /** Optional XML documentation prefix selection; actual publisher metadata is unchanged. */
+  publisherPrefixes?: string[];
   tables: TableModel[];
   componentInventory?: ComponentInventoryModel[];
   snapshotProvenance?: SnapshotProvenanceModel;

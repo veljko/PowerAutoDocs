@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { RelationshipModel } from '../ir/index.js';
 import type { DocGenConfig } from '../config/index.js';
+import { publisherPrefixes, matchesPublisherPrefix, type PublisherPrefixInput } from '../config/publisherPrefixes.js';
 
 const parser = new XMLParser({
     attributeNamePrefix: '@_',
@@ -16,7 +17,7 @@ function getEnglishDescription(relationshipDescription: any): string {
     return english?.['@_description'] ?? '';
 }
 
-function parseRelationshipFile(filePath: string, publisherPrefix: string): RelationshipModel[] {
+function parseRelationshipFile(filePath: string, publisherPrefix?: PublisherPrefixInput): RelationshipModel[] {
     const raw = fs.readFileSync(filePath, 'utf-8');
     const parsed = parser.parse(raw);
 
@@ -50,8 +51,9 @@ function parseRelationshipFile(filePath: string, publisherPrefix: string): Relat
 
         // Use publisherPrefix from config — fallback to checking for any underscore prefix
         // if prefix is not configured (handles the warning case in loader.ts)
-        const isCustom = publisherPrefix
-            ? referencingAttribute.toLowerCase().startsWith(`${publisherPrefix.toLowerCase()}_`)
+        const prefixes = publisherPrefixes(publisherPrefix);
+        const isCustom = prefixes.length > 0
+            ? matchesPublisherPrefix(referencingAttribute, prefixes)
             : referencingAttribute.includes('_') && !referencingAttribute.startsWith('ms');
 
         results.push({
@@ -71,7 +73,7 @@ function parseRelationshipFile(filePath: string, publisherPrefix: string): Relat
 export function parseAllRelationships(
     unpackedPath: string,
     config: DocGenConfig,
-    publisherPrefix: string  
+    publisherPrefix?: PublisherPrefixInput
 ): RelationshipModel[] {
     const relationshipsPath = path.join(unpackedPath, 'Other', 'Relationships');
 

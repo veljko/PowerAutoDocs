@@ -92,7 +92,7 @@ export async function buildPdfDocument(
   // ---- Data Model ---- (section at depth 0, tables at depth 1, subpages at depth 2)
   // Every solution's own publisher prefix, not just solutions[0]'s — see the
   // identical fix and comment in wikiAssembler.ts (#110).
-  const publisherPrefixes = solutions.map(sol => sol.publisher?.prefix).filter((p): p is string => !!p);
+  const publisherPrefixes = solutions.flatMap(sol => sol.publisherPrefixes ?? (sol.publisher?.prefix ? [sol.publisher.prefix] : []));
   const erdDiagram = config.parse.excludeStandardRelationships
     ? generateERDiagram(mergedSolution.tables, publisherPrefixes, config.erd)
     : generateERDiagram(mergedSolution.tables, undefined, config.erd);

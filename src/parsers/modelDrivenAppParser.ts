@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { XMLParser } from 'fast-xml-parser';
 import type { ModelDrivenAppModel } from '../ir/modelDrivenApp.js';
+import { publisherPrefixes, matchesPublisherPrefix, type PublisherPrefixInput } from '../config/publisherPrefixes.js';
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -15,7 +16,7 @@ const FORM_FACTOR_MAP: Record<number, ModelDrivenAppModel['formFactor']> = {
   3: 'Phone',
 };
 
-function parseAppModuleFile(filePath: string, publisherPrefix?: string): ModelDrivenAppModel | null {
+function parseAppModuleFile(filePath: string, publisherPrefix?: PublisherPrefixInput): ModelDrivenAppModel | null {
   try {
     const xml = fs.readFileSync(filePath, 'utf-8');
     const doc = xmlParser.parse(xml);
@@ -42,13 +43,13 @@ function parseAppModuleFile(filePath: string, publisherPrefix?: string): ModelDr
     const components: any[] = app['AppModuleComponents']?.['AppModuleComponent'] ?? [];
     const entityComponents = components.filter(c => String(c['@_type']) === '1' && c['@_schemaName']);
 
-    const prefix = publisherPrefix ? `${publisherPrefix.toLowerCase()}_` : null;
+    const prefixes = publisherPrefixes(publisherPrefix);
     const customEntities: string[] = [];
     const standardEntities: string[] = [];
 
     for (const c of entityComponents) {
       const schema: string = c['@_schemaName'];
-      if (prefix && schema.toLowerCase().startsWith(prefix)) {
+      if (matchesPublisherPrefix(schema, prefixes)) {
         customEntities.push(schema);
       } else {
         standardEntities.push(schema);
@@ -88,7 +89,7 @@ function parseAppModuleFile(filePath: string, publisherPrefix?: string): ModelDr
 /**
  * Scans AppModules/ folder — one subfolder per app, each containing AppModule.xml.
  */
-export function parseModelDrivenApps(solutionRoot: string, publisherPrefix?: string): ModelDrivenAppModel[] {
+export function parseModelDrivenApps(solutionRoot: string, publisherPrefix?: PublisherPrefixInput): ModelDrivenAppModel[] {
   const appModulesDir = path.join(solutionRoot, 'AppModules');
   if (!fs.existsSync(appModulesDir)) {
     console.log(`No AppModules folder found at: ${appModulesDir}`);

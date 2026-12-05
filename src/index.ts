@@ -168,7 +168,8 @@ export async function main(configDir?: string): Promise<void> {
 
   // ---- Process each XML solution (unchanged when no snapshot is selected) ----
   for (const solutionEntry of config.snapshot ? [] : config.solutions) {
-    const { path: unpackedPath, publisherPrefix } = solutionEntry;
+    const { path: unpackedPath } = solutionEntry;
+    const publisherPrefix = solutionEntry.publisherPrefixes ?? solutionEntry.publisherPrefix;
     const solutionLabel = solutionEntry.displayName ?? unpackedPath;
 
     logHeader(`Processing: ${solutionLabel}`);
@@ -192,6 +193,10 @@ export async function main(configDir?: string): Promise<void> {
       if (!manifest) {
         summary.solutionsSkipped.push({ name: solutionLabel, reason: 'Manifest parse failed' });
         continue;
+      }
+
+      if (solutionEntry.publisherPrefixes) {
+        manifest.publisherPrefixes = [...solutionEntry.publisherPrefixes];
       }
 
       // ---- Data model ----

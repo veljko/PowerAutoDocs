@@ -6,8 +6,10 @@
 export interface SolutionEntry {
   /** Path to the unpacked solution folder (relative to config file) */
   path: string;
-  /** Publisher prefix used to detect custom components e.g. 'myprefix' */
-  publisherPrefix: string;
+  /** Legacy single publisher prefix, without the trailing underscore. */
+  publisherPrefix?: string;
+  /** Custom component prefixes for mixed-publisher XML solutions. Overrides publisherPrefix when supplied. */
+  publisherPrefixes?: string[];
   /** Optional display name — used in wiki headings. Defaults to folder name. */
   displayName?: string;
 }

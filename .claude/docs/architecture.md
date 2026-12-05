@@ -69,6 +69,27 @@ This is an alternative input path, not a replacement for XML parsing or a new ou
 
 ---
 
+## Multi-prefix XML selection
+
+Implemented on `feature/multiple-publisher-prefixes`; npm publication is pending.
+`SolutionEntry.publisherPrefixes?: string[]` is additive beside legacy
+`publisherPrefix?: string`. The plural field takes precedence when supplied, not a union;
+config loading rejects scalar/null values, empty arrays, non-string or blank entries and
+trailing underscores. The shared `src/config/publisherPrefixes.ts` helper trims, lowercases
+and deduplicates case-insensitively, matching names against any prefix with an `_` boundary.
+
+Relationship, security-role, global-choice and model-driven app parsers accept
+`string | string[]`. The selection governs relationship custom detection, role privileges,
+global choices and app custom-table classification, not table/column detection or general
+component inclusion. Existing XML metadata/name rules and no-prefix fallbacks remain.
+
+`src/index.ts` records an explicit plural selection in additive
+`SolutionModel.publisherPrefixes`; actual manifest publisher metadata stays intact. Wiki,
+Word and PDF assemblers pass that list to ERD generation, falling back to the manifest's
+`publisher.prefix` when absent. `parse.excludeStandardRelationships: true` therefore keeps
+relationships from all selected prefixes and preserves mixed-prefix ERD edges. Snapshot
+input is unchanged. A mixed folder needs one `solutions` entry, not one per prefix.
+
 ## Folder structure
 
 Verified against the tree; regenerate with `find src -type f -name '*.ts' | sort` if in doubt.
@@ -88,7 +109,8 @@ src/
   config/
     index.ts              ← barrel
     schema.ts             ← DocGenConfig + sub-interfaces
-    loader.ts             ← loadConfig(), CONFIG_DEFAULTS, deepMerge, AI config validation
+    loader.ts             ← loadConfig(), CONFIG_DEFAULTS, deepMerge, AI/prefix validation
+    publisherPrefixes.ts  ← shared XML prefix normalization, selection and boundary matching
     defaults.ts           ← default column exclusions etc.
     renderOptions.ts      ← RENDER_OPTIONS.formLayout ('compact' | 'detailed')
   ir/                     ← one file per domain model — source of truth

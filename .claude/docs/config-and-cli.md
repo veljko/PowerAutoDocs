@@ -36,7 +36,7 @@ If you change a default, change `CONFIG_DEFAULTS`. Fixing the JSDoc alongside it
 - **A missing config does not fail the run.** loader.ts:165-168 logs `No doc-gen.config.yml found at … — using defaults` and returns `CONFIG_DEFAULTS`. That means an unconfigured run silently proceeds against `./unpacked` with an empty `publisherPrefix`, `wiki: true` and `word: true` — it looks like a successful run that documented nothing. If output is mysteriously empty, check this first.
 - Invalid YAML, or a non-object at the top level, **throws** (loader.ts:176, :180) and `index.ts:92-97` exits 1.
 - Merge is `deepMerge` (loader.ts:84): right side wins, **arrays are replaced, not concatenated**. Setting `parse.excludedColumns` in YAML discards the 12 built-in exclusions entirely rather than adding to them.
-- A solution entry with no `publisherPrefix` warns but does not fail (loader.ts:186-193). Custom-component detection is then broken across ERD, security roles, global choices and model-driven apps.
+- XML solution entries accept optional legacy `publisherPrefix` or optional `publisherPrefixes`. An explicit plural value takes precedence, not a union. It must be a nonempty array of nonblank strings without trailing underscores; scalar strings, null, non-string entries, empty arrays and blank entries fail loading. Entries are trimmed, lowercased and deduplicated case-insensitively (`src/config/publisherPrefixes.ts`, `loader.ts`). Omitting both retains the warning and legacy no-prefix fallback behavior.
 - `aiEnrichment` is fail-fast validated at load time (`validateAiEnrichmentConfig`, loader.ts:114) — see [AI enrichment](#aienrichment) below.
 
 **Path resolution gotcha:** XML `solutions[].path` resolves against `process.cwd()`, not against the config directory. With `DOC_GEN_CONFIG_DIR` pointing somewhere other than cwd, XML solution paths still resolve from cwd. In contrast, **`snapshot.path`, `output.wordTemplate` and cache paths resolve against `configDir`**. Snapshot selection clears the merged default XML solutions; it cannot be combined with explicitly configured nonempty `solutions`.
@@ -54,8 +54,29 @@ Array of `SolutionEntry` (schema.ts:6). Each is parsed independently and merged 
 | Field | Type | Default | Notes |
 |-------|------|---------|-------|
 | `path` | string | `./unpacked` (single default entry) | Unpacked solution folder. Resolved from **cwd**, not the config dir. Must contain `Other/Solution.xml` or the solution is skipped (index.ts:60-63) and the run exits 1. |
-| `publisherPrefix` | string | `''` | Drives custom-component detection everywhere. Empty = warning at load, degraded output. |
+| `publisherPrefix` | string? | `''` | Legacy singular selection for prefix-aware XML parsers. Ignored for selection when plural is supplied. Omission retains legacy no-prefix fallbacks. |
+| `publisherPrefixes` | string[]? | *(absent)* | Nonempty list, e.g. `[sol1, sol2]`, without trailing underscores. Takes precedence over singular; normalized at load. Relationship custom detection, role privilege filtering, global-choice selection and app custom-table classification match any prefix at the `_` boundary. Not a general component/table/column filter. |
 | `displayName` | string? | the `path` string verbatim | Run log label only (`index.ts:140` → `logHeader`). Not used in any wiki heading — schema.ts:11's "used in wiki headings. Defaults to folder name" is stale on both counts. |
+
+**Multi-prefix XML support is implemented on this branch; npm publication is pending.**
+Use one entry for a mixed-prefix folder, not repeated entries for the same directory:
+
+```yaml
+solutions:
+  - path: ./unpacked/MixedSolution
+    publisherPrefixes: [sol1, sol2]
+parse:
+  excludeStandardRelationships: true
+```
+
+`sol1_` and `sol2_` names match; `sol10_` does not match `sol1`. Table/column custom
+classification remains governed by XML metadata/name rules, not this list. Flows, plugins
+and other component selection are unchanged. `src/index.ts` stores an explicit plural list
+as additive `SolutionModel.publisherPrefixes`, while retaining the actual manifest publisher
+metadata. All three assemblers use this list for ERD selection, falling back to the manifest's
+`publisher.prefix` when no list exists. Relationships from either selected prefix remain
+custom with `excludeStandardRelationships: true`, preserving mixed-prefix ERD edges.
+Snapshot input is unaffected.
 
 ### `snapshot` — alternative offline input
 
@@ -226,7 +247,7 @@ Controls what the parsers keep. Applied inside `solutionParser.ts:52-70`.
 | `excludeEntities` | string[] of entity logical names to drop from the diagram entirely. |
 | `excludeRelationships` | string[] of relationship schema names to drop (specific edges). |
 
-Second tier of ERD filtering. The first tier is publisher-prefix + `parse.excludeStandardRelationships`; this block is for the residual noise those miss.
+Second tier of ERD filtering. The first tier uses explicit `SolutionModel.publisherPrefixes` when present, otherwise the actual manifest `publisher.prefix`, plus `parse.excludeStandardRelationships`. Prefix matching uses the `_` boundary. Mixed selected prefixes need not disable standard-relationship exclusion; this block removes residual noise.
 
 ### `aiEnrichment` — optional
 

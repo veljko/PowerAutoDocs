@@ -7,6 +7,8 @@ import type {
     PrivilegeLevel,
 } from '../ir/securityRole.js';
 
+import { publisherPrefixes, matchesPublisherPrefix, type PublisherPrefixInput } from '../config/publisherPrefixes.js';
+
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
 
 // Maps XML level strings to our PrivilegeLevel type
@@ -36,7 +38,7 @@ interface ParsedPrivilege {
 function parsePrivilegeName(
     name: string,
     level: string | undefined,
-    publisherPrefix?: string
+    publisherPrefix?: PublisherPrefixInput
 ): ParsedPrivilege | null {
     const match = name.match(PRIV_REGEX);
     if (!match) return null;
@@ -46,8 +48,9 @@ function parsePrivilegeName(
 
     // If a publisher prefix is provided, only accept entities with that prefix.
     // e.g. publisherPrefix="AppName" filters to "myprefix_*" entities only.
-    if (publisherPrefix) {
-        if (!entityPart.toLowerCase().startsWith(`${publisherPrefix.toLowerCase()}_`)) return null;
+    const prefixes = publisherPrefixes(publisherPrefix);
+    if (prefixes.length > 0) {
+        if (!matchesPublisherPrefix(entityPart, prefixes)) return null;
     } else {
         // Without a prefix, at minimum require an underscore (i.e. exclude standard OOB entities).
         if (!entityPart.includes('_')) return null;
@@ -99,7 +102,7 @@ function emptyPrivileges(
  * one bad file — while every sibling parser here skips the bad file and keeps the
  * rest. This matches them.
  */
-export function parseSecurityRole(filePath: string, publisherPrefix?: string): SecurityRoleModel | null {
+export function parseSecurityRole(filePath: string, publisherPrefix?: PublisherPrefixInput): SecurityRoleModel | null {
     let role: any;
     try {
         const xml = fs.readFileSync(filePath, 'utf-8');
@@ -155,7 +158,7 @@ export function parseSecurityRole(filePath: string, publisherPrefix?: string): S
  * Pass publisherPrefix (e.g. "AppName") to filter privileges to that solution's
  * custom entities only. Without it, all entities with underscores are included.
  */
-export function parseSecurityRoles(solutionRoot: string, publisherPrefix?: string): SecurityRoleModel[] {
+export function parseSecurityRoles(solutionRoot: string, publisherPrefix?: PublisherPrefixInput): SecurityRoleModel[] {
     const rolesDir = path.join(solutionRoot, 'Roles');
     if (!fs.existsSync(rolesDir)) return [];
 

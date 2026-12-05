@@ -24,6 +24,23 @@ This doc answers *what exists*. It does not cover *how the layers fit together* 
 
 Input is either unpacked Power Platform solution folders produced by `pac CLI`, or a local Dataverse resolved snapshot captured by `powerautodocs-index`. XML mode pre-flight-checks for `Other/Solution.xml` — the capitalisation is load-bearing on Linux ADO agents. Snapshot mode selects the separate DTO → IR adapter and never requires an unpacked XML folder.
 
+### ✅ Built — multi-prefix XML selection (publication pending)
+
+`solutions[].publisherPrefixes: [sol1, sol2]` selects multiple prefixes in one unpacked
+folder; no repeated directory entries are needed. This optional list overrides, rather than
+unions with, legacy `publisherPrefix`. Config validation requires a nonempty string array
+with nonblank entries and no trailing underscores, then trims, lowercases and deduplicates
+case-insensitively (`src/config/publisherPrefixes.ts`, `loader.ts`).
+
+Relationship custom detection, role privilege filtering, global-choice selection and
+model-driven app custom-table classification accept any selected prefix at the `_`
+boundary. Table/column XML metadata/name detection, other component selection and no-prefix
+fallbacks remain unchanged. `SolutionModel.publisherPrefixes` carries only an explicit
+plural selection, without overwriting manifest publisher metadata. All three assemblers use
+it for ERD selection, otherwise falling back to the manifest prefix, so mixed-prefix edges
+survive `excludeStandardRelationships: true`. Snapshot input is unaffected. Implemented on
+`feature/multiple-publisher-prefixes`; this is not an npm release announcement.
+
 ### ✅ Built — Dataverse capture/snapshot path
 
 | Capability | Source | Scope and verification boundary |
@@ -126,7 +143,7 @@ PCF, Business Process Flow, Duplicate Detection Rule, SLA, Dashboard, Column Sec
 
 | Interface(s) | File | Status |
 |--------------|------|--------|
-| `SolutionModel`, `PublisherModel`, `ComponentInventoryModel`, `SnapshotProvenanceModel` | `ir/solution.ts` | ✅ Built — snapshot fields additive; DTOs stay separate in `dataverse/contracts.ts` |
+| `SolutionModel`, `PublisherModel`, `ComponentInventoryModel`, `SnapshotProvenanceModel` | `ir/solution.ts` | ✅ Built — snapshot fields and explicit XML `publisherPrefixes` selection additive; actual publisher metadata retained; DTOs stay separate in `dataverse/contracts.ts` |
 | `TableModel`, `ColumnModel`, `ColumnType` | `ir/table.ts` | ✅ Built |
 | `FormModel`, `FormTabModel`, `FormSectionModel` | `ir/form.ts` | ✅ Built |
 | `ViewModel`, `ViewFilterCondition` | `ir/view.ts` | ✅ Built |
@@ -168,7 +185,7 @@ PCF, Business Process Flow, Duplicate Detection Rule, SLA, Dashboard, Column Sec
 
 | Feature | File | Entry point | Notes |
 |---------|------|-------------|-------|
-| Mermaid ER Diagram Generator | `erdGenerator.ts` | `generateERDiagram()` | `erDiagram` from `TableModel[]` + relationships. Custom entities only (publisher-prefix filtered). Two-tier exclusion: `parse.excludeStandardRelationships` + `erd.excludeEntities`/`erd.excludeRelationships`. Self-referential edges skipped. Called by all three assemblers |
+| Mermaid ER Diagram Generator | `erdGenerator.ts` | `generateERDiagram()` | `erDiagram` from `TableModel[]` + relationships. Explicit plural prefix selection when present, otherwise actual manifest prefix; `_` boundary matching. Two-tier exclusion: `parse.excludeStandardRelationships` + `erd.excludeEntities`/`erd.excludeRelationships`. Mixed-prefix custom edges retained. Self-referential edges skipped. Called by all three assemblers |
 | Mermaid Flow Generator | `mermaidGenerator.ts` | `generateMermaidDiagram()` | `flowchart TD`. Pinned to Mermaid v8.14 — ADO Wiki will not render newer node shapes. If=diamond, Scope=subroutine, Foreach=loop, Terminate=circle. Called from `flowParser.ts:330`, not from the assemblers |
 | Expression Serialiser | **`parsers/flowParser.ts:135`** | `serializeExpression()` (module-private) | Power Automate condition objects → human-readable strings. Handles and/or/not, comparisons, contains, startsWith. `cleanValue()` (`flowParser.ts:126`) strips `@outputs()`/`@triggerBody()` down to field names. **Lives in the parser, not `enrichment/`** — it is listed as an enrichment feature historically, but there is no `expressionSerialiser.ts` |
 | AI Enrichment | `aiSummariser.ts` + `providers/` | `enrichWithAiSummaries()` (`aiSummariser.ts:336`) | Cache-first summaries. Supported kinds are exactly `'flows' \| 'classicWorkflows' \| 'businessRules' \| 'plugins' \| 'webResources'` (`aiSummariser.ts:189`), all opt-in and all defaulting to `false`. `PROMPT_VERSION = 2` (`aiSummariser.ts:38`) |
