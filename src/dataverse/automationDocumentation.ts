@@ -19,13 +19,14 @@ function step(context: DocumentationContext, id: string): Promise<JsonObject> {
   return get(context, `sdkmessageprocessingsteps(${guid(id)})?$select=${STEP_COLUMNS}`);
 }
 
-export function validateAutomationDocumentation(doc: DocumentationDefinition, record: ResolvedComponentRecordDoc): void {
+export function validateAutomationDocumentation(doc: DocumentationDefinition, record: ResolvedComponentRecordDoc): { flow?: JsonObject; script?: string } {
+  const prepared: { flow?: JsonObject; script?: string } = {};
   const data = object(doc.data), raw = object(data.definition);
   if (doc.kind === 'workflow') {
     identity(raw, 'workflowid', record.objectId); text(raw.name);
     if (![0, 2, 3, 5].includes(raw.category as number) || raw.type !== 1) throw new SafeExportError('Unsupported workflow definition');
     if (typeof raw.statecode !== 'number') throw new SafeExportError('Missing workflow status');
-    if (raw.category === 5) flowContent(raw.clientdata);
+    if (raw.category === 5) prepared.flow = flowContent(raw.clientdata);
     else {
       sourceXml(raw.xaml);
       for (const field of ['mode', 'scope', 'runas', 'processtriggerscope']) if (raw[field] != null && !Number.isInteger(raw[field])) throw new SafeExportError('Malformed workflow metadata');
@@ -34,7 +35,7 @@ export function validateAutomationDocumentation(doc: DocumentationDefinition, re
   } else if (doc.kind === 'webResource') {
     identity(raw, 'webresourceid', record.objectId); text(raw.name);
     if (!Number.isInteger(raw.webresourcetype)) throw new SafeExportError('Malformed web-resource type');
-    if (raw.webresourcetype === 3) decodeScript(raw.content);
+    if (raw.webresourcetype === 3) prepared.script = decodeScript(raw.content);
     if (raw.dependencyxml) sourceXml(raw.dependencyxml);
   } else if (doc.kind === 'plugin') {
     const assemblyId = identity(raw, 'pluginassemblyid'); text(raw.name);
@@ -54,6 +55,7 @@ export function validateAutomationDocumentation(doc: DocumentationDefinition, re
     const selected = record.componentType === 91 ? assemblyId : record.componentType === 90 ? typeIds : record.componentType === 92 ? stepIds : new Set(images.map(row => guid(row.sdkmessageprocessingstepimageid)));
     if (typeof selected === 'string' ? selected !== guid(record.objectId) : !selected.has(guid(record.objectId))) throw new SafeExportError('Plugin graph does not contain indexed component');
   }
+  return prepared;
 }
 
 export const resolveAutomationDocumentation: DocumentationResolver = async (record, context) => {

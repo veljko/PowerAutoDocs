@@ -1,3 +1,4 @@
+import { validatedForMapping } from '../dataverse/documentation.js';
 import { XMLValidator } from 'fast-xml-parser';
 import type { SnapshotDocumentationAdapter } from './snapshotDocumentationTypes.js';
 import { parseSecurityRoleContent } from './securityRoleParser.js';
@@ -9,7 +10,7 @@ import { metadataArray } from '../dataverse/metadataRepository.js';
 import { object, guid, text } from '../dataverse/transport.js';
 import { SafeExportError } from '../dataverse/errors.js';
 
-export const parseMetadataDocumentation: SnapshotDocumentationAdapter = (record, config, tables) => {
+export const parseMetadataDocumentation: SnapshotDocumentationAdapter = (record, config, tables, validated) => {
   const doc = record.documentation;
   if (!doc || !['securityRole', 'globalChoice', 'environmentVariable', 'emailTemplate'].includes(doc.kind)) return undefined;
   const enabled = doc.kind === 'securityRole' ? config.components.securityRoles
@@ -18,7 +19,7 @@ export const parseMetadataDocumentation: SnapshotDocumentationAdapter = (record,
     : config.components.emailTemplates;
   if (!enabled) return {};
   if (doc.schemaVersion !== 1) throw new SafeExportError('Unsupported metadata documentation schema');
-  validateMetadataDocumentation(doc, record);
+  validatedForMapping(record, validated, (doc, record) => { validateMetadataDocumentation(doc, record); return {}; });
   const data = object(doc.data), raw = object(data.definition);
   if (doc.kind === 'securityRole') {
     const bindings = new Map(metadataArray(data.entities).flatMap(entity => metadataArray(entity.Privileges).map(privilege =>

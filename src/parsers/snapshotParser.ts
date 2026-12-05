@@ -272,9 +272,9 @@ export function parseSnapshot(snapshot: ResolvedSnapshot, config: DocGenConfig, 
     if (status === 'resolved') {
       try {
         if (record.documentation) {
-          validateDocumentation(record.documentation, record);
+          const validated = validateDocumentation(record.documentation, record);
           for (const adapter of documentationAdapters) {
-            const models = adapter(record, config, tables);
+            const models = adapter(record, config, tables, validated);
             if (models !== undefined) { mergeDocumentation(documentation, models); mapped = true; break; }
           }
           if (record.documentation.kind === 'powerPages' && config.components.powerPages) {

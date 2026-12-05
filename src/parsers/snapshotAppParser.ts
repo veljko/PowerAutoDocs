@@ -1,3 +1,4 @@
+import { validatedForMapping } from '../dataverse/documentation.js';
 import type { SnapshotDocumentationAdapter } from './snapshotDocumentationTypes.js';
 import { parseModelDrivenAppContent } from './modelDrivenAppParser.js';
 import { parsePowerPagesRecords } from './powerPagesParser.js';
@@ -10,11 +11,11 @@ function normalizeContent(value: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(content).map(([key, value]) => [key,
     /id$|^defaultlanguage$|_webrole$/.test(key) ? Array.isArray(value) ? value.map(v => portalGuid(v)) : value ? portalGuid(value) : value : value]));
 }
-export const parseAppDocumentation: SnapshotDocumentationAdapter = (record, config) => {
+export const parseAppDocumentation: SnapshotDocumentationAdapter = (record, config, _tables, validated) => {
   const doc = record.documentation;
   if (!doc || !['modelDrivenApp', 'powerPages'].includes(doc.kind)) return undefined;
   if (!(doc.kind === 'modelDrivenApp' ? config.components.modelDrivenApps : config.components.powerPages)) return {};
-  validateAppDocumentation(doc, record);
+  validatedForMapping(record, validated, (doc, record) => { validateAppDocumentation(doc, record); return {}; });
   const data = object(doc.data), raw = object(data.definition);
   if (doc.kind === 'modelDrivenApp') {
     const entities = metadataArray(data.entities);
