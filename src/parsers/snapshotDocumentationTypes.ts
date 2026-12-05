@@ -1,3 +1,4 @@
+import type { ValidatedDocumentation } from '../dataverse/documentationTypes.js';
 import type {
   FlowModel, ClassicWorkflowModel, BusinessRuleModel, PluginAssemblyModel, WebResourceModel,
   SecurityRoleModel, GlobalChoiceModel, EnvironmentVariableModel, EmailTemplateModel,
@@ -25,4 +26,5 @@ export type SnapshotDocumentationAdapter = (
   record: ResolvedComponentRecordDoc,
   config: DocGenConfig,
   tables: TableModel[],
+  validated?: ValidatedDocumentation,
 ) => Partial<DocumentationCollections> | undefined;

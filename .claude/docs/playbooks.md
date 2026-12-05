@@ -187,6 +187,12 @@ component, extend this path rather than adding a new renderer:
    indexed steps plus explicit-image parent steps and related images, not all assembly steps.
    Bare records stay inventory-only where no existing core adapter applies. Partial
    consumption still independently requires `snapshot.allowPartial`.
+   Validate each definition once per capture, load, or mapping stage. Mapping receives a
+   stage-local `ValidatedDocumentation` result so modern-flow JSON and JavaScript source
+   are parsed/decoded once; standalone adapters still validate their own input. Never cache
+   validation across calls on mutable snapshots. Merge equality ignores object property order
+   and explicitly set-like collections (for example image IDs and choice values), but retains
+   meaningful action, workflow-step and function-parameter ordering.
 4. `src/index.ts` must pass every adapted array to wiki, Word and PDF assemblers. Reuse
    existing renderers and component toggles; Power Pages stays opt-in. Unsupported workflow
    kinds, charts, canvas internals and classic `adx` portals remain inventory/unmapped.

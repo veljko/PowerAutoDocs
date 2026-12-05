@@ -1,3 +1,5 @@
+import { validateAutomationDocumentation } from '../dataverse/automationDocumentation.js';
+import { validatedForMapping } from '../dataverse/documentation.js';
 import type { SnapshotDocumentationAdapter } from './snapshotDocumentationTypes.js';
 import { parseFlowContent } from './flowParser.js';
 import { parseClassicWorkflowSteps } from './classicWorkflowParser.js';
@@ -5,23 +7,21 @@ import { parseBusinessRuleConditions } from './businessRuleParser.js';
 import { parsePluginStepContent } from './pluginParser.js';
 import { parseWebResourceScript, parseDependencyXml } from './webResourceParser.js';
 import { WEB_RESOURCE_TYPE_MAP } from '../ir/index.js';
-import { validateAutomationDocumentation } from '../dataverse/automationDocumentation.js';
 import { metadataString } from '../dataverse/metadataDocumentation.js';
-import { decodeScript, flowContent } from '../dataverse/documentationValidation.js';
 import { metadataArray } from '../dataverse/metadataRepository.js';
 import { guid, object, text } from '../dataverse/transport.js';
 
-export const parseAutomationDocumentation: SnapshotDocumentationAdapter = (record, config) => {
+export const parseAutomationDocumentation: SnapshotDocumentationAdapter = (record, config, _tables, validated) => {
   const doc = record.documentation;
   if (!doc || !['workflow', 'plugin', 'webResource'].includes(doc.kind)) return undefined;
   const data = object(doc.data), raw = object(data.definition);
   const enabled = doc.kind === 'plugin' ? config.components.plugins : doc.kind === 'webResource' ? config.components.webResources
     : raw.category === 5 ? config.components.flows : raw.category === 2 ? true : config.components.classicWorkflows;
   if (!enabled) return {};
-  validateAutomationDocumentation(doc, record);
+  const prepared = validatedForMapping(record, validated, validateAutomationDocumentation);
   if (doc.kind === 'workflow') {
     const meta = { id: guid(raw.workflowid), name: text(raw.name) };
-    if (raw.category === 5) return { flows: [parseFlowContent({ ...meta, isActive: raw.statecode === 1 }, flowContent(raw.clientdata))] };
+    if (raw.category === 5) return { flows: [parseFlowContent({ ...meta, isActive: raw.statecode === 1 }, prepared.flow!)] };
     const base = { ...meta, entity: metadataString(raw.primaryentity), status: raw.statecode === 1 ? 'active' as const : 'inactive' as const };
     if (raw.category === 2) return { businessRules: [{ ...base, scope: raw.processtriggerscope === 1 ? 'specificForm' : raw.processtriggerscope === 2 ? 'allForms' : 'entity', conditions: parseBusinessRuleConditions(text(raw.xaml)) }] };
     const updateFields = metadataString(raw.triggeronupdateattributelist).split(',').map(f => f.trim()).filter(Boolean);
@@ -34,7 +34,7 @@ export const parseAutomationDocumentation: SnapshotDocumentationAdapter = (recor
     return { webResources: [{ id: guid(raw.webresourceid), name: text(raw.name), displayName: metadataString(raw.displayname) || text(raw.name),
       resourceType: WEB_RESOURCE_TYPE_MAP[raw.webresourcetype as number] ?? 'Unknown',       introducedVersion: metadataString(raw.introducedversion),
             dependencies: parseDependencyXml(metadataString(raw.dependencyxml)), fileName: text(raw.name),
-      ...(raw.webresourcetype === 3 ? parseWebResourceScript(decodeScript(raw.content)) : {}) }] };
+      ...(raw.webresourcetype === 3 ? parseWebResourceScript(prepared.script!) : {}) }] };
   }
   const types = new Map(metadataArray(data.types).map(t => [guid(t.plugintypeid), t]));
   const messages = new Map(metadataArray(data.messages).map(m => [guid(m.sdkmessageid), m]));

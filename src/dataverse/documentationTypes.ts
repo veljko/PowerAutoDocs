@@ -12,3 +12,12 @@ export type DocumentationResolver = (
   record: ResolvedComponentRecordDoc,
   context: DocumentationContext,
 ) => Promise<DocumentationDefinition | undefined>;
+
+/** Prepared content is scoped to one validation/mapping call, never persisted or cached across mutations. */
+export interface ValidatedDocumentation {
+  definition: DocumentationDefinition;
+  componentType: number;
+  objectId: string;
+  flow?: Record<string, unknown>;
+  script?: string;
+}

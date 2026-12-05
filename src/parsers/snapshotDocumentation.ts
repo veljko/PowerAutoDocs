@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { DocumentationCollections, SnapshotDocumentationAdapter } from './snapshotDocumentationTypes.js';
 import type { PluginAssemblyModel, PowerPagesModel } from '../ir/index.js';
 import { parseAutomationDocumentation } from './snapshotAutomationParser.js';
@@ -8,11 +9,30 @@ export const documentationAdapters: SnapshotDocumentationAdapter[] = [parseAutom
 export function emptyDocumentation(): DocumentationCollections {
   return { flows: [], classicWorkflows: [], businessRules: [], pluginAssemblies: [], webResources: [], securityRoles: [], globalChoices: [], environmentVariables: [], emailTemplates: [], modelDrivenApps: [], powerPages: [] };
 }
+// Only set-like collections are order-independent; action, step and parameter order remains meaningful.
+const unorderedStrings = new Set(['runAfter', 'connectionReferences', 'filteringAttributes', 'attributes',
+  'dependencies', 'conditionFields', 'setFields', 'dynamicFields', 'customEntities', 'standardEntities',
+  'pluginTypeNames', 'webRoleIds', 'viewNames']);
+const collectionIdentities: Record<string, string> = { images: 'id', options: 'value', privileges: 'entityLogicalName', appSettings: 'key', functions: 'name' };
+function comparable(value: unknown, field = ''): unknown {
+  if (Array.isArray(value)) {
+    const items = value.map(item => comparable(item));
+    if (unorderedStrings.has(field)) return [...items].sort((a, b) => String(a).localeCompare(String(b)));
+    const identity = collectionIdentities[field];
+    if (identity) return [...items].sort((a, b) => String((a as Record<string, unknown>)[identity]).localeCompare(String((b as Record<string, unknown>)[identity])));
+    return items;
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)
+      .map(([key, item]) => [key, comparable(item, key)]));
+  }
+  return value;
+}
 function merge<T>(existing: T[], incoming: T[], key: (value: T) => string): T[] {
   const result = new Map(existing.map(value => [key(value).toLowerCase(), value]));
   for (const value of incoming) {
     const id = key(value).toLowerCase(), previous = result.get(id);
-    if (previous && JSON.stringify(previous) !== JSON.stringify(value)) throw new Error('Conflicting snapshot documentation for the same component identity');
+    if (previous && !isDeepStrictEqual(comparable(previous), comparable(value))) throw new Error('Conflicting snapshot documentation for the same component identity');
     result.set(id, value);
   }
   return [...result.values()];
