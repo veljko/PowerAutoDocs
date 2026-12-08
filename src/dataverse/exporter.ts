@@ -158,9 +158,13 @@ export async function captureSnapshot(service: ReadService, metadata: MetadataSe
       if (!options.indexOnly) entities.push({ metadataId: id, logicalName: logical, schemaName: text(meta.SchemaName), displayName: label(meta.DisplayName), description: label(meta.Description), isManaged: bool(meta.IsManaged), isCustomEntity: bool(meta.IsCustomEntity), isActivity: bool(meta.IsActivity), pluralDisplayName: label(meta.DisplayCollectionName), attributes: attrs.filter(a => includeAll || entries.has(`2:${guid(a.MetadataId)}`)).map(mapAttribute).sort((a,b) => a.logicalName.localeCompare(b.logicalName)), relationships: [...new Map(rels.filter(r => includeAll || entries.has(`10:${guid(r.MetadataId)}`)).map(mapRelationship).map(r => [r.metadataId, r])).values()].sort((a,b) => a.schemaName.localeCompare(b.schemaName)) });
     } catch (error) { diagnostic('entity', 1, id, error); }
   }
+  const resolvedMetadata = new Set(entities.flatMap(e => [`1:${e.metadataId}`, ...e.attributes.map(a => `2:${a.metadataId}`), ...e.relationships.map(r => `10:${r.metadataId}`)]));
+  for (let i = diagnostics.length - 1; i >= 0; i--) {
+    const item = diagnostics[i];
+    if (item.stage === 'metadata' && item.componentType !== undefined && item.objectId && resolvedMetadata.has(`${item.componentType}:${item.objectId}`)) diagnostics.splice(i, 1);
+  }
   if (!options.indexOnly) {
-    const resolved = new Set(entities.flatMap(e => [`1:${e.metadataId}`, ...e.attributes.map(a => `2:${a.metadataId}`), ...e.relationships.map(r => `10:${r.metadataId}`)]));
-    for (const entry of entries.values()) if ([1, 2, 10].includes(entry.componentType) && !resolved.has(`${entry.componentType}:${entry.objectId}`)) diagnostic('resolution', entry.componentType, entry.objectId);
+    for (const entry of entries.values()) if ([1, 2, 10].includes(entry.componentType) && !resolvedMetadata.has(`${entry.componentType}:${entry.objectId}`)) diagnostic('resolution', entry.componentType, entry.objectId);
   }
   const recordMaps = { ...RECORD_MAPS };
   if (!options.indexOnly && [...entries.values()].some(e => e.componentType >= 10000 && !recordMaps[e.componentType])) {
@@ -179,7 +183,7 @@ export async function captureSnapshot(service: ReadService, metadata: MetadataSe
   }
   const context = { service, metadata, components: [...entries.values()] };
   if (!options.indexOnly) for (const entry of entries.values()) {
-    if ([1, 2, 10].includes(entry.componentType) && !diagnostics.some(d => d.componentType === entry.componentType && d.objectId === entry.objectId)) continue;
+    if (resolvedMetadata.has(`${entry.componentType}:${entry.objectId}`)) continue;
     const map = recordMaps[entry.componentType];
     const isChoice = entry.componentType === 9 && options.documentation !== false;
     const doc: ResolvedComponentRecordDoc = { componentType: entry.componentType, componentTypeName: isChoice ? 'optionset' : map?.table ?? `UnmappedType_${entry.componentType}`, objectId: entry.objectId, name: entry.schemaName, isManaged: null, attributes: {}, resolutionStatus: map || isChoice ? 'failed' : 'unmapped' };

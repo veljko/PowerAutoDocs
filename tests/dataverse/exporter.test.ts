@@ -7,6 +7,7 @@ import type { MetadataService } from '../../src/dataverse/metadataRepository.js'
 import { summaryNodes, writeSnapshot } from '../../src/dataverse/snapshotWriter.js';
 import { main, parseIndexArgs } from '../../src/dataverse/indexCli.js';
 import { DataverseTransport, environmentTokenProvider, type JsonObject } from '../../src/dataverse/transport.js';
+import { loadSnapshot } from '../../src/parsers/snapshotParser.js';
 const id = (n: number): string => `11111111-1111-1111-1111-${String(n).padStart(12, '0')}`;
 const attr = (n = 2): JsonObject => ({ MetadataId: id(n), EntityLogicalName: 'demo_table', LogicalName: 'demo_name', SchemaName: 'demo_Name', AttributeType: 'String', RequiredLevel: { Value: 'None' }, MaxLength: 100 });
 const booleanAttribute = { ...attr(7), LogicalName: 'demo_enabled', AttributeType: 'Boolean', OptionSet: { TrueOption: { Value: 1, Label: { UserLocalizedLabel: { Label: 'Yes' } } }, FalseOption: { Value: 0, Label: { UserLocalizedLabel: { Label: 'No' } } } } };
@@ -165,6 +166,19 @@ describe('native snapshot capture', () => {
     const snapshot = await captureSnapshot(f.service, f.metadata, ['Demo'], { allowPartial: true });
     expect(snapshot.records[0].resolutionStatus).toBe('failed');
     expect(snapshot.manifest.complete).toBe(false);
+  });
+  it('writes a loadable partial snapshot when a failed metadata component is present in table metadata', async () => {
+    const f = fixture([component(1,1,0), component(2,2)]);
+    f.metadata.retrieveAttribute = async () => { throw new Error('synthetic metadata timeout'); };
+    const snapshot = await captureSnapshot(f.service, f.metadata, ['Demo'], { allowPartial: true });
+    expect(snapshot.records).toHaveLength(0);
+    expect(snapshot.manifest.complete).toBe(true);
+    expect(snapshot.manifest.diagnostics).toHaveLength(0);
+    const root = path.resolve('tests', 'dataverse', `.partial-${randomUUID()}`), dir = path.join(root, 'snapshot');
+    try {
+      await writeSnapshot(snapshot, dir, path.join(root, 'solution-components.json'));
+      expect(loadSnapshot(dir).manifest.complete).toBe(true);
+    } finally { await fs.rm(root, { recursive: true, force: true }); }
   });
   it('CLI reports distinct safe missing-token, missing-solution, and HTTP failures', async () => {
     const args = ['--url', 'https://example.test', '--solutions', 'Absent'];
