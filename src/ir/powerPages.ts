@@ -13,7 +13,7 @@
  * bytes (base64) and the double-encoded Bot Consumer config blob.
  *
  * These field names are a public contract: additive only, never renamed or
- * removed (see .claude/docs/constraints.md).
+ * removed (see project-guides/constraints.md).
  */
 
 /** A site language record (from powerpagesitelanguages.xml). */

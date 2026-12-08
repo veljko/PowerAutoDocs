@@ -4,7 +4,7 @@
 //
 // Everything here describes a fictional "Acme Widgets" solution invented for the
 // test suite. No fixture may be derived from a real client solution — see
-// .claude/docs/constraints.md. Keep it that way: if you need a new shape, invent
+// project-guides/constraints.md. Keep it that way: if you need a new shape, invent
 // it rather than copying one out of unpacked/.
 //
 // There are deliberately two fixture layers, with two different invented names:

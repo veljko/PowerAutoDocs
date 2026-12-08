@@ -8,7 +8,7 @@ import { DEFAULT_ANTHROPIC_MODEL } from '../../src/config/schema.js';
 import type { AiEnrichmentConfig } from '../../src/config/schema.js';
 import { aConfig } from '../fixtures/config.js';
 
-// No mocks anywhere here, per .claude/docs/decisions.md. Both constructors read
+// No mocks anywhere here, per project-guides/decisions.md. Both constructors read
 // process.env and validate before touching an SDK, so every throw path is
 // reachable with vi.stubEnv alone. The two summarise() suites swap the private
 // SDK client for a hand-written fake object on an already-constructed instance —

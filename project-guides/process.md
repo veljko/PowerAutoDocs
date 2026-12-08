@@ -18,7 +18,7 @@ This replaces the older, vaguer "confirm scope with Lewis before making changes 
 | 🟢 | Add IR fields, parsers, renderers, serializers | IR **additions** are safe; renames/removals are breaking — see the architecture doc |
 | 🟢 | Refactor, rename internal functions, restructure files | CI compiles and tests every PR now — but it covers a fraction of the code, so run it locally and read [Verification](#verification) |
 | 🟢 | Add tests, fixtures, or CI steps | Fixtures must be **synthetic** — never derived from `unpacked/`. See [Adding to the suite](#adding-to-the-suite) |
-| 🟢 | Update `docs/architecture.jsx`, `README.md`, `.claude/docs/**` | Note `docs/**` on `main` auto-deploys to GitHub Pages |
+| 🟢 | Update `docs/architecture.jsx`, `README.md`, `project-guides/**` | Note `docs/**` on `main` auto-deploys to GitHub Pages |
 | 🟢 | Create GitHub issues, move board cards | Add every new issue to the Roadmap board immediately |
 | 🔴 | **`npm publish`** | Never. Ever. Manually. `.github/workflows/npm-publish.yml` does it on a GitHub Release. A manual publish from a dev machine ships whatever is in the working tree — including a `doc-gen.config.yml` with a live client PAT. The package was already renamed once (`powerautodoc` → `powerautodocs`) after an accidental client data exposure. |
 | 🔴 | **Bump `package.json` version** | The version is Lewis's release signal, not a housekeeping detail. A bump commit is what he pairs with a GitHub Release, and the Release is what fires the publish. Bumping it yourself either strands a version nobody released, or ships one nobody reviewed. |
@@ -109,7 +109,7 @@ npm run docs   # cd docs-viewer && npm run build && npx serve dist
 - Footer: `closes #N` (auto-closes on merge to main) then the co-author trailer.
 
 ```
-Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 ```
 
 On the bare version-bump exception above (`1.4.0`, `1.2.0`): those are Lewis's `npm version` commits touching only `package.json` + `package-lock.json`. You are not writing those (🔴).
@@ -137,7 +137,7 @@ closes #N
 - [x] Verified `nodes.ts`, `MarkdownSerializer.ts`, `flowRenderer.ts` are byte-identical to `main` — wiki output provably untouched
 - [x] Inspected generated docx XML: native `w:numPr` lists across 5 nesting levels, embedded PNG media
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+🤖 Generated with GitHub Copilot
 ```
 
 Boxes get ticked because you **ran** the thing, not because you intend to.
@@ -343,10 +343,6 @@ The "commit the cache so re-runs are diffable in PR review" decision applies to 
 
 **`.gitignore` is the only guardrail and it works by path, not by content.** Pasting `dev.log` into an issue, quoting a cache entry in a PR body, or attaching an `output/*.docx` to a GitHub comment defeats it entirely. So does `git add -f`. Note also `unpackSolutions/` is not directory-ignored — only its `*.zip` contents are (`.gitignore:32`), so any other artifact dropped there is exposed. **Any new client-data-producing path needs a `.gitignore` entry before its first run.**
 
-### `.claude/` is now committed
+### Shared project guidance
 
-Historically this repo's `.gitignore` carried a `*claude.md` pattern which — with `core.ignorecase = true` on macOS — silently swallowed `.claude/CLAUDE.md`. It was untracked and had never been committed, so "update CLAUDE.md after every feature" was a no-op from the repo's perspective. PR #98's body claims it was updated; that half of the change was invisible to git.
-
-That pattern is gone. `.claude/CLAUDE.md` and `.claude/docs/` are **deliberately committed** — they contain no client data and belong versioned alongside the code they describe. Doc changes travel through PRs like everything else, so commit them.
-
-The one `.claude/` path still ignored is `.claude/settings.local.json` — machine-local agent settings, ignored via the **global** gitignore (`~/.config/git/ignore`), not this repo's. Nothing in this repo's `.gitignore` excludes `.claude/` any more; `git check-ignore -v .claude/<path>` settles any doubt.
+`AGENTS.md` is the repository-wide entry point for coding agents; it links to the detailed engineering references under `project-guides/`. `.github/copilot-instructions.md` supplies concise repository context for GitHub Copilot, while `.github/agents/` and `.github/skills/` contain reusable Copilot workflows. Keep links current when moving guidance, and avoid duplicating conflicting instructions across these files.

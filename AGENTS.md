@@ -1,8 +1,8 @@
-# CLAUDE.md — PowerAutoDocs
+# AGENTS.md — PowerAutoDocs
 
 **This file is an orchestrator, not a manual.** It carries only what must be true in every
 session: what this project is, the rules that are expensive to break, and where everything
-else lives. The detail sits in `.claude/docs/` — read the page that matches your task
+else lives. The detail sits in `project-guides/` — read the page that matches your task
 *before* touching code rather than guessing from memory.
 
 ---
@@ -24,8 +24,8 @@ an ADO pipeline via `npx powerautodocs@<pinned version>`.
 ## Ask Lewis first — only these two
 
 Everything else, proceed without asking: branch, commit, push, open PRs, merge to `main`,
-change the config schema, refactor, update docs. See [process.md](docs/process.md) for the
-full autonomy boundary.
+change the config schema, refactor, update docs. See
+[process.md](project-guides/process.md) for the full autonomy boundary.
 
 1. **`npm publish`, or any `package.json` version bump.**
    Releases are Lewis's call. GitHub Actions publishes automatically on a GitHub Release
@@ -63,7 +63,7 @@ full autonomy boundary.
   literal backticks in the `.docx`.) `tests/renderers/formatBoundary.test.ts` now enforces
   this across every renderer — **add yours to its `RENDERED` list or it is not guarded.**
 
-Full list, each with its reason: [constraints.md](docs/constraints.md).
+Full list, each with its reason: [constraints.md](project-guides/constraints.md).
 
 ---
 
@@ -71,25 +71,25 @@ Full list, each with its reason: [constraints.md](docs/constraints.md).
 
 | If you are… | Read |
 |---|---|
-| Starting, verifying, committing, reviewing or shipping **any** change — or wondering whether you can proceed without asking | [docs/process.md](docs/process.md) |
-| About to break a rule, or unsure what's sacred | [docs/constraints.md](docs/constraints.md) |
-| Adding a **parser**, **AI provider**, **output format/serializer**, or **DocNode type** — need the exact files, in order | [docs/playbooks.md](docs/playbooks.md) |
-| Working out where code goes, how data flows, or how renderers and serializers divide up | [docs/architecture.md](docs/architecture.md) |
-| Asking "is this already built?" or "what does this touch?" | [docs/components.md](docs/components.md) |
-| Looking up a config field, CLI flag, env var, cache behaviour, or how to run locally | [docs/config-and-cli.md](docs/config-and-cli.md) |
-| About to contradict an existing design choice, or asking "why is it like this?" | [docs/decisions.md](docs/decisions.md) |
-| Asking what's shipped vs planned, or which issue tracks this work | [docs/roadmap.md](docs/roadmap.md) |
+| Starting, verifying, committing, reviewing or shipping **any** change — or wondering whether you can proceed without asking | [process.md](project-guides/process.md) |
+| About to break a rule, or unsure what's sacred | [constraints.md](project-guides/constraints.md) |
+| Adding a **parser**, **AI provider**, **output format/serializer**, or **DocNode type** — need the exact files, in order | [playbooks.md](project-guides/playbooks.md) |
+| Working out where code goes, how data flows, or how renderers and serializers divide up | [architecture.md](project-guides/architecture.md) |
+| Asking "is this already built?" or "what does this touch?" | [components.md](project-guides/components.md) |
+| Looking up a config field, CLI flag, env var, cache behaviour, or how to run locally | [config-and-cli.md](project-guides/config-and-cli.md) |
+| About to contradict an existing design choice, or asking "why is it like this?" | [decisions.md](project-guides/decisions.md) |
+| Asking what's shipped vs planned, or which issue tracks this work | [roadmap.md](project-guides/roadmap.md) |
 
 Also: `docs/architecture.jsx` is the **user-facing** interactive architecture doc (published
-via GitHub Pages) — distinct from `.claude/docs/`, and it must be updated when a feature
-lands. See [process.md](docs/process.md).
+via GitHub Pages) — distinct from `project-guides/`, and it must be updated when a feature
+lands. See [process.md](project-guides/process.md).
 
 ---
 
 ## Every session
 
 1. `git status && git log --oneline -10` to orient.
-2. Skim [constraints.md](docs/constraints.md) — it is short by design.
+2. Skim [constraints.md](project-guides/constraints.md) — it is short by design.
 3. Read the doc matching your task from the table above **before** writing code.
 4. Read any file you are about to modify, in full, first.
 5. Branch before you work — never commit to `main` mid-feature.
@@ -104,6 +104,6 @@ doc in the same PR rather than leaving a known-stale line behind.
 These pages carry `file:line` pointers so you can re-verify rather than trust. They were
 verified against source when written, but line numbers drift and status tables rot. Treat a
 citation as a signpost, not a guarantee: if a pointer misses, find the real thing and correct
-the doc. The previous single 512-line CLAUDE.md accumulated 33 verified-false claims by
-being edited without ever being re-checked — that failure mode is what this structure exists
-to prevent.
+the doc. An earlier single 512-line project-instructions file accumulated verified-false
+claims by being edited without ever being re-checked — that failure mode is what this
+structure exists to prevent.

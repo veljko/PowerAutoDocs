@@ -549,7 +549,7 @@ describe('main — parser degradation', () => {
   });
 
   it('grades a parse-warning run as a warning and exits 0, not 1', async () => {
-    // Pinning the documented contract (.claude/docs/process.md:214): parse warnings
+    // Pinning the documented contract (project-guides/process.md:219): parse warnings
     // are degradation, not failure. A pipeline must stay green when one component of
     // one solution could not be read — only skipped solutions and publish failures
     // are worth failing a client's build over.

@@ -21,7 +21,7 @@ been a client.
 **Never build a fixture by copying from `unpacked/`, `unpackSolutions/`, `output/`, `dev.log`,
 or either cache.** Those hold real client solution content and are gitignored for that reason —
 copying any of it in here launders client data straight into git history, which is exactly the
-failure that got the package renamed from `powerautodoc`. See `.claude/docs/constraints.md`.
+failure that got the package renamed from `powerautodoc`. See `project-guides/constraints.md`.
 
 Fixtures are committed, public, and permanent. Treat anything you put here as published.
 

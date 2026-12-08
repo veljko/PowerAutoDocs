@@ -4,7 +4,7 @@
 //
 //   Renderers return DocNode[]. Markdown, docx and PDF syntax belong to the
 //   serializer that owns that format — including fences, wrappers and escaping.
-//   (.claude/docs/constraints.md)
+//   (project-guides/constraints.md)
 //
 // Why a sweep rather than a per-renderer assertion: this rule has been broken
 // twice, in different files, by people who knew the rule. The double-fenced ERD

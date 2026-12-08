@@ -42,7 +42,7 @@ The rules:
 
 The committed, safe artefacts are `samples/doc-gen.config.sample.yml` (where `pat: REDACTED` at `:172` is the real convention) and `samples/powerautodocs.pipeline.sample.yml`. Edit those; never promote a local config into them.
 
-> `.claude/` **is** committed — `git check-ignore` confirms `.claude/CLAUDE.md` and `.claude/docs/` are not ignored, and `.gitignore:49-56` states the intent explicitly. These docs contain no client data and are versioned alongside the code they describe.
+> `AGENTS.md`, `project-guides/` and `.github/` are committed project guidance — verify with `git check-ignore` if uncertain. These files contain no client data and are versioned alongside the code they describe.
 
 ---
 
